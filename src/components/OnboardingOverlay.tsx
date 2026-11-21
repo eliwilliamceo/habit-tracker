@@ -16,31 +16,29 @@ import Animated, {
   runOnJS,
 } from "react-native-reanimated";
 import { useTranslation } from "react-i18next";
-import { ChevronRight, Link2, Flame } from "lucide-react-native";
+import { ChevronRight, Link2, Flame, Target } from "lucide-react-native";
 import { ThemeColors } from "../theme/colors";
 import { useThemeColors } from "../theme/useTheme";
-import { Logo } from "./Logo";
+import { radius, glow } from "../theme/tokens";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const FADE_OUT_MS = 320;
 
+type IconCmp = React.ComponentType<{
+  size?: number;
+  color?: string;
+  strokeWidth?: number;
+}>;
+
 type Slide = {
   key: "slide1" | "slide2" | "slide3";
-  icon: (color: string) => React.ReactNode;
+  Icon: IconCmp;
 };
 
 const SLIDES: Slide[] = [
-  { key: "slide1", icon: () => <Logo size={120} /> },
-  {
-    key: "slide2",
-    icon: (color) => <Link2 size={72} color={color} strokeWidth={1.5} />,
-  },
-  {
-    key: "slide3",
-    icon: (color) => (
-      <Flame size={72} color={color} fill={color} strokeWidth={1.5} />
-    ),
-  },
+  { key: "slide1", Icon: Target },
+  { key: "slide2", Icon: Link2 },
+  { key: "slide3", Icon: Flame },
 ];
 
 type Props = {
@@ -100,9 +98,10 @@ export const OnboardingOverlay = ({ onFinish }: Props) => {
         horizontal
         pagingEnabled
         showsHorizontalScrollIndicator={false}
+        style={styles.list}
         onMomentumScrollEnd={handleScrollEnd}
-        renderItem={({ item, index: i }) => (
-          <SlideView slide={item} t={t} styles={styles} colors={colors} active={i === index} />
+        renderItem={({ item }) => (
+          <SlideCard slide={item} t={t} styles={styles} />
         )}
       />
 
@@ -111,10 +110,7 @@ export const OnboardingOverlay = ({ onFinish }: Props) => {
           {SLIDES.map((_, i) => (
             <View
               key={i}
-              style={[
-                styles.dot,
-                i === index ? styles.dotActive : null,
-              ]}
+              style={[styles.dot, i === index ? styles.dotActive : null]}
             />
           ))}
         </View>
@@ -134,24 +130,43 @@ export const OnboardingOverlay = ({ onFinish }: Props) => {
   );
 };
 
-const SlideView = ({
+const SlideCard = ({
   slide,
   t,
   styles,
-  colors,
 }: {
   slide: Slide;
   t: (k: string) => string;
   styles: ReturnType<typeof makeStyles>;
-  colors: ThemeColors;
-  active: boolean;
-}) => (
-  <View style={styles.slide}>
-    <View style={styles.iconWrap}>{slide.icon(colors.primary)}</View>
-    <Text style={styles.title}>{t(`onboarding.${slide.key}.title`)}</Text>
-    <Text style={styles.body}>{t(`onboarding.${slide.key}.body`)}</Text>
-  </View>
-);
+}) => {
+  const { Icon } = slide;
+  return (
+    <View style={styles.slide}>
+      <View style={styles.heroShadow}>
+        <View style={styles.heroCard}>
+          {/* Círculos decorativos coral (clipados por el card) */}
+          <View style={styles.circleLarge} />
+          <View style={styles.circleSmall} />
+
+          {/* Icono en badge frosteado */}
+          <View style={styles.iconBadge}>
+            <Icon size={38} color="white" strokeWidth={2} />
+          </View>
+
+          {/* Texto al pie de la tarjeta (estilo referencia) */}
+          <View>
+            <Text style={styles.heroTitle}>
+              {t(`onboarding.${slide.key}.title`)}
+            </Text>
+            <Text style={styles.heroBody}>
+              {t(`onboarding.${slide.key}.body`)}
+            </Text>
+          </View>
+        </View>
+      </View>
+    </View>
+  );
+};
 
 const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
@@ -164,43 +179,70 @@ const makeStyles = (colors: ThemeColors) =>
       flexDirection: "row",
       justifyContent: "flex-end",
       paddingHorizontal: 24,
-      marginBottom: 12,
+      marginBottom: 8,
     },
     skipText: {
       fontSize: 15,
       color: colors.textSecondary,
       fontWeight: "600",
     },
+    list: { flex: 1 },
     slide: {
       width: SCREEN_WIDTH,
-      paddingHorizontal: 36,
-      alignItems: "center",
-      justifyContent: "center",
+      paddingHorizontal: 24,
       flex: 1,
     },
-    iconWrap: {
-      width: 160,
-      height: 160,
-      borderRadius: 80,
-      backgroundColor: colors.surfaceAlt,
+    heroShadow: {
+      flex: 1,
+      borderRadius: 36,
+      ...glow(colors.primary),
+    },
+    heroCard: {
+      flex: 1,
+      borderRadius: 36,
+      backgroundColor: colors.primary,
+      padding: 32,
+      justifyContent: "space-between",
+      overflow: "hidden",
+    },
+    circleLarge: {
+      position: "absolute",
+      top: -64,
+      right: -56,
+      width: 224,
+      height: 224,
+      borderRadius: 112,
+      backgroundColor: colors.accent,
+    },
+    circleSmall: {
+      position: "absolute",
+      top: 104,
+      right: 72,
+      width: 64,
+      height: 64,
+      borderRadius: 32,
+      backgroundColor: "rgba(255,255,255,0.12)",
+    },
+    iconBadge: {
+      width: 76,
+      height: 76,
+      borderRadius: 24,
+      backgroundColor: "rgba(255,255,255,0.18)",
       justifyContent: "center",
       alignItems: "center",
-      marginBottom: 36,
     },
-    title: {
-      fontSize: 26,
+    heroTitle: {
+      fontSize: 30,
       fontWeight: "800",
-      color: colors.textMain,
-      textAlign: "center",
-      letterSpacing: -0.4,
-      marginBottom: 14,
+      color: "white",
+      letterSpacing: -0.6,
+      lineHeight: 36,
+      marginBottom: 12,
     },
-    body: {
+    heroBody: {
       fontSize: 16,
-      color: colors.textSecondary,
-      textAlign: "center",
+      color: "rgba(255,255,255,0.88)",
       lineHeight: 24,
-      maxWidth: 340,
     },
     bottomBar: {
       paddingHorizontal: 24,
@@ -228,8 +270,9 @@ const makeStyles = (colors: ThemeColors) =>
       justifyContent: "center",
       gap: 8,
       backgroundColor: colors.primary,
-      paddingVertical: 16,
-      borderRadius: 16,
+      paddingVertical: 18,
+      borderRadius: radius.pill,
+      ...glow(colors.primary),
     },
     nextText: {
       color: "white",

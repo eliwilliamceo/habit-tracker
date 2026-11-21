@@ -27,12 +27,24 @@ const setupDB = async (): Promise<SQLite.SQLiteDatabase> => {
     await db.execAsync(`ALTER TABLE habits ADD COLUMN anchor TEXT`);
   }
 
-  // Tabla de Check-ins
+  // Migración: añade columna 'color' (personalización por hábito).
+  if (!cols.some((c) => c.name === "color")) {
+    await db.execAsync(`ALTER TABLE habits ADD COLUMN color TEXT`);
+  }
+
+  // Migración: 'weeklyTarget' (null = diario; N = N veces por semana).
+  if (!cols.some((c) => c.name === "weeklyTarget")) {
+    await db.execAsync(`ALTER TABLE habits ADD COLUMN weeklyTarget INTEGER`);
+  }
+
+  // Tabla de Check-ins.
+  // 'status' = 'done' | 'skipped'. La AUSENCIA de fila para un día = 'pending'.
   await db.execAsync(`
     CREATE TABLE IF NOT EXISTS checkins (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       habitId INTEGER,
       date TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'done',
       FOREIGN KEY (habitId) REFERENCES habits (id)
     );
   `);
@@ -44,6 +56,16 @@ const setupDB = async (): Promise<SQLite.SQLiteDatabase> => {
     );
     CREATE UNIQUE INDEX IF NOT EXISTS idx_checkins_habit_date ON checkins(habitId, date);
   `);
+
+  // Migración: añade 'status' a checkins viejos (todas las filas previas = 'done').
+  const checkinCols = await db.getAllAsync<{ name: string }>(
+    `PRAGMA table_info(checkins)`,
+  );
+  if (!checkinCols.some((c) => c.name === "status")) {
+    await db.execAsync(
+      `ALTER TABLE checkins ADD COLUMN status TEXT NOT NULL DEFAULT 'done'`,
+    );
+  }
 
   // Migración a múltiples recordatorios por hábito.
   // Schema anterior: habitId como PRIMARY KEY (1:1). Nuevo: id propio (1:N).

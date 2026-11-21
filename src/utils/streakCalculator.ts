@@ -11,14 +11,11 @@ export const calculateStreak = (checkinDates: string[]): number => {
   const yesterday = new Date(today);
   yesterday.setDate(today.getDate() - 1);
 
-  // Si no completó ni hoy ni ayer, no hay racha activa
-  if (!set.has(localDateStr(today)) && !set.has(localDateStr(yesterday))) {
-    return 0;
-  }
+  // Hoy aún pendiente no rompe la racha: se cuenta desde ayer
+  const start = set.has(localDateStr(today)) ? today : yesterday;
 
-  // Retrocedemos día a día desde hoy mientras haya check-in
   let streak = 0;
-  const cur = new Date(today);
+  const cur = new Date(start);
   while (set.has(localDateStr(cur))) {
     streak++;
     cur.setDate(cur.getDate() - 1);

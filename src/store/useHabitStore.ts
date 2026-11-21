@@ -8,12 +8,17 @@ export interface Reminder {
   minute: number;
 }
 
+// Estado del día para un hábito. La ausencia de marca en DB = 'pending'.
+export type CheckStatus = "done" | "skipped" | "pending";
+
 export interface Habit {
   id: number;
   name: string;
   anchor?: string | null;
+  color?: string | null;
+  weeklyTarget?: number | null; // null = diario; N = N veces por semana
   reminders: Reminder[];
-  completedToday: boolean;
+  todayStatus: CheckStatus;
 }
 
 // Lo que el form pasa al store antes de tener un id en DB.
@@ -28,39 +33,49 @@ interface HabitState {
     options?: {
       reminders?: ReminderInput[];
       anchor?: string | null;
+      color?: string | null;
+      weeklyTarget?: number | null;
     },
-  ) => Promise<void>;
+  ) => Promise<{ remindersDenied: boolean }>;
   removeHabit: (id: number) => Promise<void>;
-  recordCheckIn: (id: number) => Promise<void>;
+  setTodayStatus: (id: number, status: CheckStatus) => Promise<void>;
   updateHabit: (
     id: number,
     options: {
       name: string;
       anchor: string | null;
+      color: string | null;
+      weeklyTarget: number | null;
       reminders: ReminderInput[];
     },
-  ) => Promise<void>;
+  ) => Promise<{ remindersDenied: boolean }>;
 }
 
+type PersistResult = { reminders: Reminder[]; permissionDenied: boolean };
+
 // Helper interno: persiste recordatorios para un hábito + agenda notificaciones.
-// Pide permisos si hay al menos uno y aún no se concedieron.
+// Devuelve permissionDenied=true si el usuario rechazó los permisos,
+// para que la UI pueda notificárselo.
 async function persistRemindersFor(
   habitId: number,
   habitName: string,
   inputs: ReminderInput[],
-): Promise<Reminder[]> {
-  if (inputs.length === 0) return [];
+): Promise<PersistResult> {
+  if (inputs.length === 0) return { reminders: [], permissionDenied: false };
 
+  // Las filas se guardan aunque no haya permiso: el reschedule de arranque
+  // las programa cuando el usuario active las notificaciones.
   const granted = await notificationService.requestPermissions();
-  if (!granted) return [];
 
   const persisted: Reminder[] = [];
   for (const r of inputs) {
     const reminderId = await habitService.addReminder(habitId, r.hour, r.minute);
-    await notificationService.scheduleReminder(reminderId, habitName, r.hour, r.minute);
+    if (granted) {
+      await notificationService.scheduleReminder(reminderId, habitName, r.hour, r.minute);
+    }
     persisted.push({ id: reminderId, hour: r.hour, minute: r.minute });
   }
-  return persisted;
+  return { reminders: persisted, permissionDenied: !granted };
 }
 
 export const useHabitStore = create<HabitState>((set, get) => ({
@@ -79,18 +94,27 @@ export const useHabitStore = create<HabitState>((set, get) => ({
   },
 
   addHabit: async (name, options = {}) => {
-    const { reminders: reminderInputs = [], anchor = null } = options;
+    const {
+      reminders: reminderInputs = [],
+      anchor = null,
+      color = null,
+      weeklyTarget = null,
+    } = options;
     try {
-      const id = await habitService.createHabit(name, anchor);
-      const reminders = await persistRemindersFor(id, name, reminderInputs);
+      const id = await habitService.createHabit(name, anchor, color, weeklyTarget);
+      const { reminders, permissionDenied } = await persistRemindersFor(id, name, reminderInputs);
       set((state) => ({
         habits: [
-          { id, name, anchor, reminders, completedToday: false },
+          { id, name, anchor, color, weeklyTarget, reminders, todayStatus: "pending" },
           ...state.habits,
         ],
       }));
+      return { remindersDenied: permissionDenied };
     } catch (error) {
       console.error("Error adding habit:", error);
+      // El insert pudo haber hecho commit: resincroniza desde DB
+      await get().fetchHabits();
+      throw error;
     }
   },
 
@@ -110,41 +134,60 @@ export const useHabitStore = create<HabitState>((set, get) => ({
     }
   },
 
-  recordCheckIn: async (id) => {
+  setTodayStatus: async (id, status) => {
     try {
-      await habitService.recordCheckIn(id);
+      await habitService.setTodayStatus(id, status);
       set((state) => ({
         habits: state.habits.map((h) =>
-          h.id === id ? { ...h, completedToday: true } : h,
+          h.id === id ? { ...h, todayStatus: status } : h,
         ),
       }));
     } catch (error) {
-      console.error("Error recording check-in:", error);
+      console.error("Error setting today status:", error);
     }
   },
 
   // Edición: actualiza nombre/ancla + reconcilia la lista completa de
-  // recordatorios (borra todos y reinserta — simple y robusto a esta escala).
-  updateHabit: async (id, { name, anchor, reminders: reminderInputs }) => {
+  // recordatorios. DB se actualiza en una transacción atómica; las
+  // notificaciones se sincronizan después (el startup reschedule resuelve
+  // cualquier discrepancia si la app se cierra entre ambos pasos).
+  updateHabit: async (id, { name, anchor, color, weeklyTarget, reminders: reminderInputs }) => {
     try {
-      await habitService.updateHabit(id, name, anchor);
-
-      // Cancela y borra recordatorios actuales
       const current = get().habits.find((h) => h.id === id);
+
+      await habitService.updateHabit(id, name, anchor, color, weeklyTarget);
+
+      // Las filas se guardan aunque no haya permiso (ver persistRemindersFor);
+      // solo se omite la programación de notificaciones.
+      const granted =
+        reminderInputs.length === 0 || (await notificationService.requestPermissions());
+      const permissionDenied = !granted;
+
+      const newReminders = await habitService.replaceRemindersInTransaction(id, reminderInputs);
+
+      // Cancela notificaciones viejas y programa las nuevas (después del commit)
       for (const r of current?.reminders ?? []) {
         await notificationService.cancelReminder(r.id);
       }
-      await habitService.removeAllRemindersForHabit(id);
-
-      const newReminders = await persistRemindersFor(id, name, reminderInputs);
+      if (granted) {
+        for (const r of newReminders) {
+          await notificationService.scheduleReminder(r.id, name, r.hour, r.minute);
+        }
+      }
 
       set((state) => ({
         habits: state.habits.map((h) =>
-          h.id === id ? { ...h, name, anchor, reminders: newReminders } : h,
+          h.id === id
+            ? { ...h, name, anchor, color, weeklyTarget, reminders: newReminders }
+            : h,
         ),
       }));
+      return { remindersDenied: permissionDenied };
     } catch (error) {
       console.error("Error updating habit:", error);
+      // Recarga ids de recordatorios reales para que borrar el hábito cancele los correctos
+      await get().fetchHabits();
+      throw error;
     }
   },
 }));

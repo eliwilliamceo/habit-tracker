@@ -2,6 +2,7 @@ export const en = {
   common: {
     cancel: "Cancel",
     delete: "Delete",
+    ok: "OK",
     optional: "optional",
   },
 
@@ -12,6 +13,7 @@ export const en = {
       evening: "Good evening",
     },
     progress: "Today: {{completed}} of {{total}}",
+    weekProgress: "{{done}}/{{target}} wk",
     anchor: "After {{anchor}}",
     hint: "💡 Tap to view details · long-press to delete",
     legalLink: "Privacy · Terms",
@@ -31,6 +33,16 @@ export const en = {
     titleNew: "New habit",
     titleEdit: "Edit habit",
     namePlaceholder: "e.g. Drink 2L of water",
+    color: {
+      label: "Color",
+    },
+    frequency: {
+      label: "Frequency",
+      daily: "Daily",
+      weekly: "Times per week",
+      perWeekHelp_one: "Complete it once each week, on any day you like.",
+      perWeekHelp_other: "Complete it {{count}} times each week, on any days you like.",
+    },
     anchor: {
       label: "Link to an existing routine",
       help: "It's easier to stick if you chain it to something you already do.",
@@ -55,14 +67,30 @@ export const en = {
     },
     saveNew: "Save habit",
     saveEdit: "Save changes",
+    remindersDenied: {
+      title: "Notifications unavailable",
+      body: "Your habit was saved, but reminders could not be enabled. You can turn them on in Settings → Notifications.",
+    },
+    saveError: {
+      title: "Could not save",
+      body: "Something went wrong while saving your habit. Please try again.",
+    },
+    editNotFound: {
+      title: "Habit not found",
+      body: "This habit no longer exists, it may have been deleted.",
+    },
   },
 
   detail: {
     streak_one: "day in a row",
     streak_other: "days in a row",
+    streakWeeks_one: "week in a row",
+    streakWeeks_other: "weeks in a row",
     bestStreak: "Best streak",
     bestStreakUnit_one: "day",
     bestStreakUnit_other: "days",
+    bestStreakWeeksUnit_one: "week",
+    bestStreakWeeksUnit_other: "weeks",
     total: "Total",
     totalUnit_one: "time",
     totalUnit_other: "times",
@@ -73,6 +101,18 @@ export const en = {
     configAnchor: "After {{anchor}}",
     configReminder: "Daily reminder at {{time}}",
     configRemindersMultiple: "Daily reminders",
+    nextMilestone_one: "Next milestone in {{count}} day · goal {{target}}",
+    nextMilestone_other: "Next milestone in {{count}} days · goal {{target}}",
+    freqLabel: "Frequency",
+    freqDaily: "Daily",
+    freqWeekly_one: "Once per week",
+    freqWeekly_other: "{{count}} times per week",
+  },
+
+  milestone: {
+    title: "{{count}}-day streak!",
+    subtitle: "You're building something solid. Don't break the chain. 🔗",
+    cta: "Keep it up!",
   },
 
   splash: {
@@ -102,6 +142,12 @@ export const en = {
     title: "⏰ Time for your habit!",
     body: "Don't forget: {{name}}",
     channelName: "Habit reminders",
+    priming: {
+      title: "Enable reminders?",
+      body: "We'll nudge you at the time you choose so you never miss a day. You can change or turn it off anytime.",
+      enable: "Enable",
+      later: "Not now",
+    },
   },
 
   legal: {

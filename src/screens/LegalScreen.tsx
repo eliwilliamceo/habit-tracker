@@ -10,6 +10,8 @@ import { ArrowLeft } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { ThemeColors } from "../theme/colors";
 import { useThemeColors } from "../theme/useTheme";
+import { radius } from "../theme/tokens";
+import { LegalScreenProps } from "../navigation/types";
 
 const LAST_UPDATED_ES = "9 de mayo de 2026";
 const LAST_UPDATED_EN = "May 9, 2026";
@@ -195,7 +197,7 @@ const TERMS_EN: Section[] = [
   },
 ];
 
-export default function LegalScreen({ navigation }: any) {
+export default function LegalScreen({ navigation }: LegalScreenProps) {
   const colors = useThemeColors();
   const styles = React.useMemo(() => makeStyles(colors), [colors]);
   const { t, i18n } = useTranslation();
@@ -276,9 +278,9 @@ const makeStyles = (colors: ThemeColors) =>
       marginBottom: 20,
     },
     backBtn: {
-      width: 40,
-      height: 40,
-      borderRadius: 12,
+      width: 44,
+      height: 44,
+      borderRadius: radius.md,
       backgroundColor: colors.surface,
       borderWidth: 1,
       borderColor: colors.border,
@@ -290,6 +292,7 @@ const makeStyles = (colors: ThemeColors) =>
       fontSize: 24,
       fontWeight: "800",
       color: colors.textMain,
+      letterSpacing: -0.4,
     },
 
     lastUpdated: {
@@ -302,8 +305,8 @@ const makeStyles = (colors: ThemeColors) =>
       fontSize: 13,
       color: colors.textSecondary,
       backgroundColor: colors.surfaceAlt,
-      padding: 12,
-      borderRadius: 12,
+      padding: 14,
+      borderRadius: radius.lg,
       borderWidth: 1,
       borderColor: colors.border,
       marginBottom: 28,

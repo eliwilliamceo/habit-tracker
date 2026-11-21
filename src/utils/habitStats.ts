@@ -1,5 +1,6 @@
 import { localDateStr } from "./date";
 import { calculateStreak } from "./streakCalculator";
+import { calculateWeeklyStreak, bestWeeklyStreak } from "./frequency";
 
 const todayDate = () => {
   const d = new Date();
@@ -7,11 +8,14 @@ const todayDate = () => {
   return d;
 };
 
+// Una marca almacenada en checkins. La AUSENCIA de fila para un día = 'pending'
+// (no aparece en este array).
+export type CheckMark = { date: string; status: "done" | "skipped" };
+
 export interface HeatmapCell {
   date: string;
-  completed: boolean;
+  state: "done" | "skipped" | "empty" | "future";
   isToday: boolean;
-  isFuture: boolean;
 }
 
 export interface HabitStats {
@@ -20,7 +24,7 @@ export interface HabitStats {
   totalCheckins: number;
   last30DaysRate: number; // 0-1
   last30DaysCount: number;
-  // 5 filas × 7 columnas, alineado a Lunes-Domingo (la última columna de la última fila es el domingo de la semana actual)
+  // 5 filas × 7 columnas, alineado a Lunes-Domingo.
   heatmap: HeatmapCell[][];
 }
 
@@ -31,9 +35,7 @@ const computeBestStreak = (sortedDates: string[]): number => {
   let prev = new Date(sortedDates[0] + "T00:00:00");
   for (let i = 1; i < sortedDates.length; i++) {
     const next = new Date(sortedDates[i] + "T00:00:00");
-    const diffDays = Math.round(
-      (next.getTime() - prev.getTime()) / 86400000,
-    );
+    const diffDays = Math.round((next.getTime() - prev.getTime()) / 86400000);
     cur = diffDays === 1 ? cur + 1 : 1;
     if (cur > best) best = cur;
     prev = next;
@@ -42,14 +44,14 @@ const computeBestStreak = (sortedDates: string[]): number => {
 };
 
 const buildHeatmap = (
-  checkinDates: Set<string>,
+  doneSet: Set<string>,
+  skippedSet: Set<string>,
   weeks = 5,
 ): HeatmapCell[][] => {
   const today = todayDate();
   const todayStr = localDateStr(today);
 
   // dayOfWeek: 0=Dom ... 6=Sáb. Semana ES empieza Lunes.
-  // Días desde hoy hasta el próximo domingo (último día del grid):
   const dayOfWeek = today.getDay();
   const daysToSunday = (7 - dayOfWeek) % 7;
   const lastDayOfGrid = new Date(today);
@@ -61,15 +63,17 @@ const buildHeatmap = (
     const d = new Date(lastDayOfGrid);
     d.setDate(lastDayOfGrid.getDate() - i);
     const dateStr = localDateStr(d);
-    grid.push({
-      date: dateStr,
-      completed: checkinDates.has(dateStr),
-      isToday: dateStr === todayStr,
-      isFuture: d > today,
-    });
+    const state: HeatmapCell["state"] =
+      d > today
+        ? "future"
+        : doneSet.has(dateStr)
+          ? "done"
+          : skippedSet.has(dateStr)
+            ? "skipped"
+            : "empty";
+    grid.push({ date: dateStr, state, isToday: dateStr === todayStr });
   }
 
-  // Agrupar en filas semanales (Lunes-Domingo)
   const rows: HeatmapCell[][] = [];
   for (let i = 0; i < weeks; i++) {
     rows.push(grid.slice(i * 7, (i + 1) * 7));
@@ -77,25 +81,45 @@ const buildHeatmap = (
   return rows;
 };
 
-export const buildHabitStats = (checkinDates: string[]): HabitStats => {
-  const dateSet = new Set(checkinDates);
-  const sortedAsc = [...checkinDates].sort();
+export const buildHabitStats = (
+  marks: CheckMark[],
+  weeklyTarget?: number | null,
+): HabitStats => {
+  const doneDates = marks.filter((m) => m.status === "done").map((m) => m.date);
+  const skippedDates = marks
+    .filter((m) => m.status === "skipped")
+    .map((m) => m.date);
+  const doneSet = new Set(doneDates);
+  const skippedSet = new Set(skippedDates);
+  const sortedDone = [...doneDates].sort();
 
-  // Últimos 30 días (no en el futuro)
+  // Días "done" en los últimos 30 (no en el futuro)
   const today = todayDate();
   let last30Count = 0;
   for (let i = 0; i < 30; i++) {
     const d = new Date(today);
     d.setDate(today.getDate() - i);
-    if (dateSet.has(localDateStr(d))) last30Count++;
+    if (doneSet.has(localDateStr(d))) last30Count++;
   }
 
+  // Hábito semanal → racha en SEMANAS; diario → racha en DÍAS.
+  const isWeekly = weeklyTarget != null && weeklyTarget > 0;
+  const currentStreak = isWeekly
+    ? calculateWeeklyStreak(doneDates, weeklyTarget as number)
+    : calculateStreak(doneDates);
+  const bestStreak = isWeekly
+    ? bestWeeklyStreak(doneDates, weeklyTarget as number)
+    : computeBestStreak(sortedDone);
+
   return {
-    currentStreak: calculateStreak(checkinDates),
-    bestStreak: computeBestStreak(sortedAsc),
-    totalCheckins: checkinDates.length,
+    currentStreak,
+    bestStreak,
+    totalCheckins: doneDates.length,
     last30DaysCount: last30Count,
-    last30DaysRate: last30Count / 30,
-    heatmap: buildHeatmap(dateSet),
+    // Semanal: contra lo esperado en 30 días (target × 30/7), no contra 30
+    last30DaysRate: isWeekly
+      ? Math.min(1, last30Count / (((weeklyTarget as number) * 30) / 7))
+      : last30Count / 30,
+    heatmap: buildHeatmap(doneSet, skippedSet),
   };
 };

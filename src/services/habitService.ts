@@ -1,6 +1,25 @@
-import { Habit, Reminder } from "../store/useHabitStore";
+import { Habit, Reminder, CheckStatus } from "../store/useHabitStore";
 import { localDateStr } from "../utils/date";
+import { CheckMark } from "../utils/habitStats";
 import { initDB } from "./db";
+
+type HabitRow = {
+  id: number;
+  name: string;
+  anchor: string | null;
+  color: string | null;
+  weeklyTarget: number | null;
+  todayStatus: string | null;
+};
+
+type ReminderRow = {
+  id: number;
+  habitId: number;
+  hour: number;
+  minute: number;
+};
+
+type CheckInWithHabitRow = { habitId: number; date: string };
 
 export const habitService = {
   // 1. Obtener todos los hábitos con todos sus recordatorios + si completó hoy.
@@ -10,20 +29,19 @@ export const habitService = {
   async getAllHabits(): Promise<Habit[]> {
     const db = await initDB();
     const today = localDateStr();
-    const habitRows = (await db.getAllAsync(
+    const habitRows = await db.getAllAsync<HabitRow>(
       `
-      SELECT h.id, h.name, h.anchor,
-             CASE WHEN c.id IS NOT NULL THEN 1 ELSE 0 END AS completedTodayInt
+      SELECT h.id, h.name, h.anchor, h.color, h.weeklyTarget, c.status AS todayStatus
       FROM habits h
       LEFT JOIN checkins c ON c.habitId = h.id AND c.date = ?
       ORDER BY h.id DESC
       `,
       [today],
-    )) as any[];
+    );
 
-    const reminderRows = (await db.getAllAsync(
+    const reminderRows = await db.getAllAsync<ReminderRow>(
       `SELECT id, habitId, hour, minute FROM reminders ORDER BY hour, minute`,
-    )) as any[];
+    );
 
     const remindersByHabit = new Map<number, Reminder[]>();
     for (const r of reminderRows) {
@@ -36,47 +54,95 @@ export const habitService = {
       id: r.id,
       name: r.name,
       anchor: r.anchor,
-      completedToday: r.completedTodayInt === 1,
+      color: r.color,
+      weeklyTarget: r.weeklyTarget,
+      todayStatus: (r.todayStatus as CheckStatus) ?? "pending",
       reminders: remindersByHabit.get(r.id) ?? [],
     }));
   },
 
-  // 2. Fechas de check-in de un hábito (para calcular rachas y heatmap)
-  async getCheckInsForHabit(habitId: number): Promise<string[]> {
+  // 2. Marcas de un hábito con su estado (para heatmap done/skipped).
+  async getCheckInsForHabit(habitId: number): Promise<CheckMark[]> {
     const db = await initDB();
-    const rows = await db.getAllAsync(
-      "SELECT date FROM checkins WHERE habitId = ?",
+    const rows = await db.getAllAsync<{ date: string; status: "done" | "skipped" }>(
+      "SELECT date, status FROM checkins WHERE habitId = ?",
       [habitId],
     );
-    return rows.map((row) => (row as any).date);
+    return rows.map((row) => ({ date: row.date, status: row.status }));
+  },
+
+  // 2a. Solo fechas 'done' de un hábito (para racha / detección de hito).
+  async getDoneDatesForHabit(habitId: number): Promise<string[]> {
+    const db = await initDB();
+    const rows = await db.getAllAsync<{ date: string }>(
+      "SELECT date FROM checkins WHERE habitId = ? AND status = 'done'",
+      [habitId],
+    );
+    return rows.map((r) => r.date);
+  },
+
+  // 2b. Todas las fechas de check-in agrupadas por hábito (batch — evita N queries)
+  async getAllCheckInsByHabit(): Promise<Map<number, string[]>> {
+    const db = await initDB();
+    const rows = await db.getAllAsync<CheckInWithHabitRow>(
+      "SELECT habitId, date FROM checkins WHERE status = 'done' ORDER BY habitId, date",
+    );
+    const map = new Map<number, string[]>();
+    for (const row of rows) {
+      const arr = map.get(row.habitId) ?? [];
+      arr.push(row.date);
+      map.set(row.habitId, arr);
+    }
+    return map;
   },
 
   // 3. Guardar nuevo hábito.
   // 'frequency' se mantiene en DB por compat pero siempre escribimos 'daily'.
-  async createHabit(name: string, anchor: string | null = null) {
+  async createHabit(
+    name: string,
+    anchor: string | null = null,
+    color: string | null = null,
+    weeklyTarget: number | null = null,
+  ) {
     const db = await initDB();
     const result = await db.runAsync(
-      "INSERT INTO habits (name, frequency, anchor) VALUES (?, 'daily', ?)",
-      [name, anchor],
+      "INSERT INTO habits (name, frequency, anchor, color, weeklyTarget) VALUES (?, 'daily', ?, ?, ?)",
+      [name, anchor, color, weeklyTarget],
     );
     return result.lastInsertRowId;
   },
 
-  // 4. Registrar check-in (idempotente vía UNIQUE en checkins)
-  async recordCheckIn(habitId: number) {
+  // 4. Estado de HOY: 'done' | 'skipped' | 'pending'.
+  // 'pending' borra la fila; el resto hace upsert (1 marca por día vía UNIQUE).
+  async setTodayStatus(habitId: number, status: CheckStatus) {
     const db = await initDB();
-    await db.runAsync(
-      "INSERT OR IGNORE INTO checkins (habitId, date) VALUES (?, ?)",
-      [habitId, localDateStr()],
-    );
+    const date = localDateStr();
+    if (status === "pending") {
+      await db.runAsync(
+        "DELETE FROM checkins WHERE habitId = ? AND date = ?",
+        [habitId, date],
+      );
+    } else {
+      await db.runAsync(
+        `INSERT INTO checkins (habitId, date, status) VALUES (?, ?, ?)
+         ON CONFLICT(habitId, date) DO UPDATE SET status = excluded.status`,
+        [habitId, date, status],
+      );
+    }
   },
 
   // 4b. Editar hábito (nombre + ancla)
-  async updateHabit(id: number, name: string, anchor: string | null = null) {
+  async updateHabit(
+    id: number,
+    name: string,
+    anchor: string | null = null,
+    color: string | null = null,
+    weeklyTarget: number | null = null,
+  ) {
     const db = await initDB();
     await db.runAsync(
-      "UPDATE habits SET name = ?, anchor = ? WHERE id = ?",
-      [name, anchor, id],
+      "UPDATE habits SET name = ?, anchor = ?, color = ?, weeklyTarget = ? WHERE id = ?",
+      [name, anchor, color, weeklyTarget, id],
     );
   },
 
@@ -109,11 +175,32 @@ export const habitService = {
 
   async getRemindersForHabit(habitId: number): Promise<Reminder[]> {
     const db = await initDB();
-    const rows = (await db.getAllAsync(
+    const rows = await db.getAllAsync<ReminderRow>(
       "SELECT id, hour, minute FROM reminders WHERE habitId = ? ORDER BY hour, minute",
       [habitId],
-    )) as any[];
+    );
     return rows.map((r) => ({ id: r.id, hour: r.hour, minute: r.minute }));
+  },
+
+  // Reemplaza TODOS los recordatorios de un hábito en una sola transacción.
+  // Garantiza consistencia: si el insert falla a mitad, el DELETE se revierte.
+  async replaceRemindersInTransaction(
+    habitId: number,
+    inputs: { hour: number; minute: number }[],
+  ): Promise<Reminder[]> {
+    const db = await initDB();
+    const results: Reminder[] = [];
+    await db.withTransactionAsync(async () => {
+      await db.runAsync("DELETE FROM reminders WHERE habitId = ?", [habitId]);
+      for (const r of inputs) {
+        const res = await db.runAsync(
+          "INSERT INTO reminders (habitId, hour, minute) VALUES (?, ?, ?)",
+          [habitId, r.hour, r.minute],
+        );
+        results.push({ id: res.lastInsertRowId, hour: r.hour, minute: r.minute });
+      }
+    });
+    return results;
   },
 
   // Borra TODOS los recordatorios de un hábito. Usado en edición.
@@ -128,17 +215,17 @@ export const habitService = {
     { id: number; habitId: number; hour: number; minute: number; name: string }[]
   > {
     const db = await initDB();
-    const rows = await db.getAllAsync(`
-      SELECT r.id, r.habitId, r.hour, r.minute, h.name
-      FROM reminders r
-      JOIN habits h ON h.id = r.habitId
-    `);
-    return rows as {
+    const rows = await db.getAllAsync<{
       id: number;
       habitId: number;
       hour: number;
       minute: number;
       name: string;
-    }[];
+    }>(`
+      SELECT r.id, r.habitId, r.hour, r.minute, h.name
+      FROM reminders r
+      JOIN habits h ON h.id = r.habitId
+    `);
+    return rows;
   },
 };

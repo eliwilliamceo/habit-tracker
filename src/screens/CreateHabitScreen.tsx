@@ -1,7 +1,8 @@
-import { Bell, Check, Link2, Plus, X } from "lucide-react-native";
+import { Bell, CalendarDays, Check, Link2, Palette, Plus, X } from "lucide-react-native";
 import * as Haptics from "expo-haptics";
 import React, { useState } from "react";
 import {
+  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -15,6 +16,10 @@ import { useTranslation } from "react-i18next";
 import { useHabitStore, ReminderInput } from "../store/useHabitStore";
 import { ThemeColors } from "../theme/colors";
 import { useThemeColors } from "../theme/useTheme";
+import { formatTime as fmtTime } from "../utils/time";
+import { CreateHabitScreenProps } from "../navigation/types";
+import { radius, glow } from "../theme/tokens";
+import { HABIT_COLORS, DEFAULT_HABIT_COLOR, resolveHabitColor } from "../theme/habitColors";
 
 type ReminderPreset = {
   key: "morning" | "noon" | "evening" | "night";
@@ -35,10 +40,7 @@ const sameTime = (a: ReminderInput, b: ReminderInput) =>
 const isPresetTime = (r: ReminderInput) =>
   REMINDER_PRESETS.some((p) => sameTime(p, r));
 
-const fmtTime = (h: number, m: number) =>
-  `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
-
-export default function CreateHabitScreen({ route, navigation }: any) {
+export default function CreateHabitScreen({ route, navigation }: CreateHabitScreenProps) {
   const colors = useThemeColors();
   const styles = React.useMemo(() => makeStyles(colors), [colors]);
   const { t } = useTranslation();
@@ -55,12 +57,16 @@ export default function CreateHabitScreen({ route, navigation }: any) {
       return {
         name: "",
         anchor: "",
+        color: DEFAULT_HABIT_COLOR as string,
+        weeklyTarget: null as number | null,
         reminders: [] as ReminderInput[],
       };
     }
     return {
       name: editingHabit.name,
       anchor: editingHabit.anchor ?? "",
+      color: resolveHabitColor(editingHabit.color),
+      weeklyTarget: editingHabit.weeklyTarget ?? null,
       reminders: editingHabit.reminders.map((r) => ({
         hour: r.hour,
         minute: r.minute,
@@ -71,11 +77,28 @@ export default function CreateHabitScreen({ route, navigation }: any) {
   const [name, setName] = useState(initial.name);
   const [anchor, setAnchor] = useState(initial.anchor);
   const [reminders, setReminders] = useState<ReminderInput[]>(initial.reminders);
+  const [color, setColor] = useState<string>(initial.color);
+  const [weeklyTarget, setWeeklyTarget] = useState<number | null>(
+    initial.weeklyTarget,
+  );
   const [customHour, setCustomHour] = useState("");
   const [customMinute, setCustomMinute] = useState("");
 
   const addHabit = useHabitStore((state) => state.addHabit);
   const updateHabit = useHabitStore((state) => state.updateHabit);
+
+  // Si llegamos con un editingId pero el hábito ya no existe en el store
+  // (p.ej. fue eliminado desde otra parte), avisamos y volvemos atrás.
+  React.useEffect(() => {
+    if (isEditing && editingHabit === undefined) {
+      Alert.alert(
+        t("create.editNotFound.title"),
+        t("create.editNotFound.body"),
+        [{ text: t("common.ok"), onPress: () => navigation.goBack() }],
+      );
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const togglePreset = (preset: ReminderPreset) => {
     setReminders((rs) => {
@@ -124,24 +147,65 @@ export default function CreateHabitScreen({ route, navigation }: any) {
     Haptics.selectionAsync();
   };
 
+  const NAME_MAX = 60;
   const canSave = name.trim().length > 0;
+  const showNameCounter = name.length > NAME_MAX * 0.67; // muestra a partir de ~40 chars
+  // Nombres guardados antes del límite pueden ser más largos: no se recortan al editar
+  const nameCap = Math.max(NAME_MAX, initial.name.length);
+  const handleNameChange = (v: string) => {
+    if (v.length <= nameCap) setName(v);
+    else if (name.length < nameCap) setName(v.slice(0, nameCap));
+  };
+
+  const [saving, setSaving] = React.useState(false);
+  const savingRef = React.useRef(false);
 
   const handleSave = async () => {
-    if (!canSave) return;
+    if (!canSave || savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
     const trimmedAnchor = anchor.trim();
     const anchorValue = trimmedAnchor.length > 0 ? trimmedAnchor : null;
 
-    if (isEditing && editingId != null) {
-      await updateHabit(editingId, {
-        name: name.trim(),
-        anchor: anchorValue,
-        reminders,
-      });
-    } else {
-      await addHabit(name.trim(), { reminders, anchor: anchorValue });
+    let result: { remindersDenied: boolean };
+    try {
+      if (isEditing && editingId != null) {
+        result = await updateHabit(editingId, {
+          name: name.trim(),
+          anchor: anchorValue,
+          color,
+          weeklyTarget,
+          reminders,
+        });
+      } else {
+        result = await addHabit(name.trim(), {
+          reminders,
+          anchor: anchorValue,
+          color,
+          weeklyTarget,
+        });
+      }
+    } catch {
+      savingRef.current = false;
+      setSaving(false);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      Alert.alert(t("create.saveError.title"), t("create.saveError.body"));
+      return;
     }
+
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    navigation.goBack();
+
+    if (result.remindersDenied) {
+      // El hábito se guardó, pero los recordatorios no pudieron activarse.
+      // Mostramos el aviso y navegamos atrás cuando el usuario lo cierra.
+      Alert.alert(
+        t("create.remindersDenied.title"),
+        t("create.remindersDenied.body"),
+        [{ text: t("common.ok"), onPress: () => navigation.goBack() }],
+      );
+    } else {
+      navigation.goBack();
+    }
   };
 
   const customOnly = reminders.filter((r) => !isPresetTime(r));
@@ -164,9 +228,125 @@ export default function CreateHabitScreen({ route, navigation }: any) {
           placeholder={t("create.namePlaceholder")}
           placeholderTextColor={colors.textSecondary}
           value={name}
-          onChangeText={setName}
+          onChangeText={handleNameChange}
           autoFocus={!isEditing}
         />
+        {showNameCounter && (
+          <Text
+            style={[
+              styles.nameCounter,
+              name.length >= NAME_MAX && styles.nameCounterLimit,
+            ]}
+          >
+            {name.length}/{NAME_MAX}
+          </Text>
+        )}
+
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Palette size={16} color={colors.textSecondary} />
+            <Text style={styles.sectionLabel}>{t("create.color.label")}</Text>
+          </View>
+          <View style={styles.swatchRow}>
+            {HABIT_COLORS.map((c) => {
+              const selected = c === color;
+              return (
+                <TouchableOpacity
+                  key={c}
+                  style={[
+                    styles.swatch,
+                    { backgroundColor: c },
+                    selected && styles.swatchSelected,
+                  ]}
+                  onPress={() => {
+                    setColor(c);
+                    Haptics.selectionAsync();
+                  }}
+                  activeOpacity={0.8}
+                >
+                  {selected && <Check size={18} color="white" strokeWidth={3} />}
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <CalendarDays size={16} color={colors.textSecondary} />
+            <Text style={styles.sectionLabel}>
+              {t("create.frequency.label")}
+            </Text>
+          </View>
+          <View style={styles.freqToggle}>
+            <TouchableOpacity
+              style={[
+                styles.freqOption,
+                weeklyTarget === null && styles.freqOptionActive,
+              ]}
+              onPress={() => setWeeklyTarget(null)}
+              activeOpacity={0.8}
+            >
+              <Text
+                style={[
+                  styles.freqOptionText,
+                  weeklyTarget === null && styles.freqOptionTextActive,
+                ]}
+              >
+                {t("create.frequency.daily")}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[
+                styles.freqOption,
+                weeklyTarget !== null && styles.freqOptionActive,
+              ]}
+              onPress={() => setWeeklyTarget((w) => (w === null ? 3 : w))}
+              activeOpacity={0.8}
+            >
+              <Text
+                style={[
+                  styles.freqOptionText,
+                  weeklyTarget !== null && styles.freqOptionTextActive,
+                ]}
+              >
+                {t("create.frequency.weekly")}
+              </Text>
+            </TouchableOpacity>
+          </View>
+          {weeklyTarget !== null && (
+            <>
+              <View style={styles.freqCounts}>
+                {[1, 2, 3, 4, 5, 6].map((n) => (
+                  <TouchableOpacity
+                    key={n}
+                    style={[
+                      styles.freqCount,
+                      weeklyTarget === n && styles.freqCountActive,
+                    ]}
+                    onPress={() => {
+                      setWeeklyTarget(n);
+                      Haptics.selectionAsync();
+                    }}
+                    activeOpacity={0.8}
+                  >
+                    <Text
+                      style={[
+                        styles.freqCountText,
+                        weeklyTarget === n && styles.freqCountTextActive,
+                      ]}
+                    >
+                      {n}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              <Text style={styles.freqHelp}>
+                {t("create.frequency.perWeekHelp", { count: weeklyTarget })}
+              </Text>
+            </>
+          )}
+        </View>
 
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
@@ -277,9 +457,9 @@ export default function CreateHabitScreen({ route, navigation }: any) {
         </View>
 
         <TouchableOpacity
-          style={[styles.saveButton, !canSave && styles.saveButtonDisabled]}
+          style={[styles.saveButton, (!canSave || saving) && styles.saveButtonDisabled]}
           onPress={handleSave}
-          disabled={!canSave}
+          disabled={!canSave || saving}
           activeOpacity={0.8}
         >
           <Text style={styles.saveText}>
@@ -295,22 +475,35 @@ export default function CreateHabitScreen({ route, navigation }: any) {
 const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
-    inner: { padding: 24, paddingTop: 60, paddingBottom: 40 },
+    inner: { padding: 24, paddingTop: 64, paddingBottom: 48 },
     title: {
       fontSize: 32,
       fontWeight: "800",
       color: colors.textMain,
       marginBottom: 30,
+      letterSpacing: -0.6,
     },
     input: {
       backgroundColor: colors.surface,
       padding: 18,
-      borderRadius: 16,
+      borderRadius: radius.lg,
       fontSize: 18,
       color: colors.textMain,
       borderWidth: 1,
       borderColor: colors.border,
       marginBottom: 24,
+    },
+    nameCounter: {
+      fontSize: 11,
+      color: colors.textSecondary,
+      textAlign: "right",
+      marginTop: -18,
+      marginBottom: 18,
+      marginRight: 4,
+    },
+    nameCounterLimit: {
+      color: colors.error,
+      fontWeight: "700",
     },
     section: { marginBottom: 28 },
     sectionHeader: {
@@ -336,11 +529,77 @@ const makeStyles = (colors: ThemeColors) =>
       marginBottom: 10,
       lineHeight: 18,
     },
+    swatchRow: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 12,
+    },
+    swatch: {
+      width: 42,
+      height: 42,
+      borderRadius: radius.md,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    swatchSelected: {
+      borderWidth: 3,
+      borderColor: colors.textMain,
+    },
+    freqToggle: {
+      flexDirection: "row",
+      gap: 8,
+    },
+    freqOption: {
+      flex: 1,
+      paddingVertical: 12,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+      alignItems: "center",
+    },
+    freqOptionActive: {
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
+    },
+    freqOptionText: {
+      fontSize: 15,
+      fontWeight: "600",
+      color: colors.textSecondary,
+    },
+    freqOptionTextActive: { color: "white" },
+    freqCounts: {
+      flexDirection: "row",
+      gap: 8,
+      marginTop: 12,
+    },
+    freqCount: {
+      flex: 1,
+      aspectRatio: 1,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    freqCountActive: {
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
+    },
+    freqCountText: { fontSize: 17, fontWeight: "700", color: colors.textMain },
+    freqCountTextActive: { color: "white" },
+    freqHelp: {
+      fontSize: 13,
+      color: colors.textSecondary,
+      marginTop: 10,
+      lineHeight: 18,
+    },
     anchorRow: {
       flexDirection: "row",
       alignItems: "center",
       backgroundColor: colors.surface,
-      borderRadius: 14,
+      borderRadius: radius.md,
       borderWidth: 1,
       borderColor: colors.border,
       paddingHorizontal: 14,
@@ -369,7 +628,7 @@ const makeStyles = (colors: ThemeColors) =>
       gap: 6,
       paddingVertical: 10,
       paddingHorizontal: 14,
-      borderRadius: 999,
+      borderRadius: radius.pill,
       backgroundColor: colors.surface,
       borderWidth: 1,
       borderColor: colors.border,
@@ -390,7 +649,7 @@ const makeStyles = (colors: ThemeColors) =>
       width: 60,
       paddingVertical: 10,
       paddingHorizontal: 12,
-      borderRadius: 10,
+      borderRadius: radius.md,
       backgroundColor: colors.surface,
       borderWidth: 1,
       borderColor: colors.border,
@@ -410,7 +669,7 @@ const makeStyles = (colors: ThemeColors) =>
       backgroundColor: colors.primary,
       paddingVertical: 10,
       paddingHorizontal: 14,
-      borderRadius: 10,
+      borderRadius: radius.md,
       marginLeft: "auto",
     },
     addBtnDisabled: {
@@ -430,12 +689,13 @@ const makeStyles = (colors: ThemeColors) =>
     saveButton: {
       backgroundColor: colors.primary,
       padding: 18,
-      borderRadius: 16,
+      borderRadius: radius.pill,
       flexDirection: "row",
       justifyContent: "center",
       alignItems: "center",
       gap: 10,
-      marginTop: 12,
+      marginTop: 16,
+      ...glow(colors.primary),
     },
     saveButtonDisabled: {
       opacity: 0.45,

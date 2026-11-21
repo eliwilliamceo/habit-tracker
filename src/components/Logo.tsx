@@ -7,9 +7,9 @@ type Props = {
   size?: number;
 };
 
-// Logo: cuadrado redondeado primary + flame blanco centrado.
-// La llama representa la racha = momentum continuo, el corazón
-// psicológico de la app.
+// Logo: cuadrado redondeado azul (primary) + flame coral (accent) centrado.
+// Matchea el icono nativo de la app. La llama representa la racha = momentum
+// continuo, el corazón psicológico de la app.
 export const Logo = ({ size = 96 }: Props) => {
   const colors = useThemeColors();
   const iconSize = Math.round(size * 0.55);
@@ -33,8 +33,8 @@ export const Logo = ({ size = 96 }: Props) => {
     >
       <Flame
         size={iconSize}
-        color="white"
-        fill="white"
+        color={colors.accent}
+        fill={colors.accent}
         strokeWidth={1.5}
       />
     </View>

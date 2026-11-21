@@ -2,6 +2,7 @@ export const es = {
   common: {
     cancel: "Cancelar",
     delete: "Eliminar",
+    ok: "OK",
     optional: "opcional",
   },
 
@@ -12,6 +13,7 @@ export const es = {
       evening: "Buenas noches",
     },
     progress: "Hoy: {{completed}} de {{total}}",
+    weekProgress: "{{done}}/{{target}} sem",
     anchor: "Después de {{anchor}}",
     hint: "💡 Toca para ver detalle · mantén presionado para eliminar",
     legalLink: "Privacidad · Términos",
@@ -31,6 +33,16 @@ export const es = {
     titleNew: "Nuevo hábito",
     titleEdit: "Editar hábito",
     namePlaceholder: "Ej. Beber 2L de agua",
+    color: {
+      label: "Color",
+    },
+    frequency: {
+      label: "Frecuencia",
+      daily: "Diario",
+      weekly: "Veces por semana",
+      perWeekHelp_one: "Cúmplelo una vez cada semana, el día que quieras.",
+      perWeekHelp_other: "Cúmplelo {{count}} veces cada semana, los días que quieras.",
+    },
     anchor: {
       label: "Vincular a una rutina",
       help: "Se te quedará más fácil si lo encadenas a algo que ya haces.",
@@ -55,14 +67,30 @@ export const es = {
     },
     saveNew: "Guardar hábito",
     saveEdit: "Guardar cambios",
+    remindersDenied: {
+      title: "Notificaciones no disponibles",
+      body: "El hábito se guardó, pero no se pudieron activar los recordatorios. Puedes habilitarlos en Ajustes → Notificaciones.",
+    },
+    saveError: {
+      title: "No se pudo guardar",
+      body: "Algo salió mal al guardar el hábito. Inténtalo de nuevo.",
+    },
+    editNotFound: {
+      title: "Hábito no encontrado",
+      body: "Este hábito ya no existe, puede que haya sido eliminado.",
+    },
   },
 
   detail: {
     streak_one: "día seguido",
     streak_other: "días seguidos",
+    streakWeeks_one: "semana seguida",
+    streakWeeks_other: "semanas seguidas",
     bestStreak: "Mejor racha",
     bestStreakUnit_one: "día",
     bestStreakUnit_other: "días",
+    bestStreakWeeksUnit_one: "semana",
+    bestStreakWeeksUnit_other: "semanas",
     total: "Total",
     totalUnit_one: "vez",
     totalUnit_other: "veces",
@@ -73,6 +101,18 @@ export const es = {
     configAnchor: "Después de {{anchor}}",
     configReminder: "Recordatorio diario a las {{time}}",
     configRemindersMultiple: "Recordatorios diarios",
+    nextMilestone_one: "Próximo hito en {{count}} día · meta {{target}}",
+    nextMilestone_other: "Próximo hito en {{count}} días · meta {{target}}",
+    freqLabel: "Frecuencia",
+    freqDaily: "Diaria",
+    freqWeekly_one: "Una vez por semana",
+    freqWeekly_other: "{{count}} veces por semana",
+  },
+
+  milestone: {
+    title: "¡Racha de {{count}} días!",
+    subtitle: "Estás construyendo algo sólido. No rompas la cadena. 🔗",
+    cta: "¡Seguir así!",
   },
 
   splash: {
@@ -102,6 +142,12 @@ export const es = {
     title: "⏰ ¡Hora de tu hábito!",
     body: "No olvides completar: {{name}}",
     channelName: "Recordatorios de hábitos",
+    priming: {
+      title: "¿Activar recordatorios?",
+      body: "Te avisamos a la hora que elijas para que no se te pase ningún día. Puedes cambiarlo o desactivarlo cuando quieras.",
+      enable: "Activar",
+      later: "Ahora no",
+    },
   },
 
   legal: {

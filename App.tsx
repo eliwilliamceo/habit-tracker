@@ -1,8 +1,10 @@
 import React from 'react';
+import { Alert } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import * as Sentry from '@sentry/react-native';
-import './src/i18n';
+import i18n from './src/i18n';
 import {
   NavigationContainer,
   DefaultTheme,
@@ -20,6 +22,7 @@ import { settingsService, SETTING_KEYS } from './src/services/settingsService';
 import { useThemeColors, useIsDark } from './src/theme/useTheme';
 import { SplashOverlay } from './src/components/SplashOverlay';
 import { OnboardingOverlay } from './src/components/OnboardingOverlay';
+import { RootStackParamList } from './src/navigation/types';
 
 // Sentry: solo se inicializa si hay DSN en env (.env: EXPO_PUBLIC_SENTRY_DSN=...).
 // Sin DSN, todo el código de Sentry es no-op — cero overhead en dev.
@@ -41,7 +44,12 @@ if (SENTRY_DSN) {
 // así no hay un parpadeo blanco entre splash nativo → overlay animado.
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
-const Stack = createStackNavigator();
+const Stack = createStackNavigator<RootStackParamList>();
+
+// DEV ONLY: fuerza el onboarding en cada arranque para previsualizar su diseño.
+// Gateado por __DEV__ → en producción SIEMPRE respeta el flag "ya visto".
+// Ponlo en false cuando termines de iterar el diseño del onboarding.
+const FORCE_ONBOARDING = true;
 
 const rescheduleReminders = async () => {
   try {
@@ -62,15 +70,19 @@ function App() {
   const colors = useThemeColors();
   const isDark = useIsDark();
   const [splashDone, setSplashDone] = React.useState(false);
-  // null = aún cargando flag; true/false = decisión tomada
-  const [onboardingSeen, setOnboardingSeen] = React.useState<boolean | null>(null);
+  // Controla el render del overlay. Se decide UNA vez al cargar el flag y se
+  // apaga al descartar; así un overlay ya cerrado nunca queda montado invisible
+  // capturando toques. FORCE_ONBOARDING solo afecta la decisión inicial.
+  const [showOnboarding, setShowOnboarding] = React.useState(false);
 
   React.useEffect(() => {
     rescheduleReminders();
     settingsService
       .getBoolean(SETTING_KEYS.onboardingSeen)
-      .then(setOnboardingSeen)
-      .catch(() => setOnboardingSeen(true)); // ante error, no bloqueamos al usuario
+      .then((seen) => {
+        if (!seen || (__DEV__ && FORCE_ONBOARDING)) setShowOnboarding(true);
+      })
+      .catch(() => {}); // ante error, no mostramos onboarding (no bloqueamos)
     // Una vez React montó el árbol, el splash JS ya está visible:
     // ocultamos el splash nativo para evitar el flash entre ambos.
     SplashScreen.hideAsync().catch(() => {});
@@ -78,7 +90,25 @@ function App() {
 
   const handleOnboardingFinish = React.useCallback(() => {
     settingsService.setBoolean(SETTING_KEYS.onboardingSeen, true).catch(() => {});
-    setOnboardingSeen(true);
+    setShowOnboarding(false);
+
+    // Priming suave: explicamos el valor ANTES de disparar el diálogo nativo.
+    // iOS solo permite pedir permiso una vez, así que reservamos ese intento
+    // para usuarios que opten activamente por activar recordatorios.
+    Alert.alert(
+      i18n.t('notif.priming.title'),
+      i18n.t('notif.priming.body'),
+      [
+        { text: i18n.t('notif.priming.later'), style: 'cancel' },
+        {
+          text: i18n.t('notif.priming.enable'),
+          onPress: () => {
+            notificationService.ensureAndroidChannel();
+            notificationService.requestPermissions();
+          },
+        },
+      ],
+    );
   }, []);
 
   const navTheme: Theme = {
@@ -95,7 +125,7 @@ function App() {
   };
 
   return (
-    <>
+    <GestureHandlerRootView style={{ flex: 1 }}>
       <StatusBar style={isDark ? 'light' : 'dark'} />
       <NavigationContainer theme={navTheme}>
         <Stack.Navigator
@@ -113,10 +143,10 @@ function App() {
       {!splashDone && (
         <SplashOverlay onFinish={() => setSplashDone(true)} />
       )}
-      {splashDone && onboardingSeen === false && (
+      {splashDone && showOnboarding && (
         <OnboardingOverlay onFinish={handleOnboardingFinish} />
       )}
-    </>
+    </GestureHandlerRootView>
   );
 }
 
