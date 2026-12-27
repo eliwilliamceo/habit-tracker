@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { habitService } from "../services/habitService";
 import { notificationService } from "../services/notificationService";
+import { localDateStr } from "../utils/date";
 
 export interface Reminder {
   id: number;
@@ -17,8 +18,10 @@ export interface Habit {
   anchor?: string | null;
   color?: string | null;
   weeklyTarget?: number | null; // null = diario; N = N veces por semana
+  createdOn: string | null; // YYYY-MM-DD local; null si la DB no lo tiene
   reminders: Reminder[];
   todayStatus: CheckStatus;
+  weekDone: number; // días hechos esta semana (lunes a domingo), incluido hoy
 }
 
 // Lo que el form pasa al store antes de tener un id en DB.
@@ -111,7 +114,17 @@ export const useHabitStore = create<HabitState>((set, get) => ({
       const { reminders, permissionDenied } = await persistRemindersFor(id, name, reminderInputs);
       set((state) => ({
         habits: [
-          { id, name, anchor, color, weeklyTarget, reminders, todayStatus: "pending" },
+          {
+            id,
+            name,
+            anchor,
+            color,
+            weeklyTarget,
+            createdOn: localDateStr(),
+            reminders,
+            todayStatus: "pending",
+            weekDone: 0,
+          },
           ...state.habits,
         ],
       }));
@@ -144,9 +157,14 @@ export const useHabitStore = create<HabitState>((set, get) => ({
     try {
       await habitService.setTodayStatus(id, status);
       set((state) => ({
-        habits: state.habits.map((h) =>
-          h.id === id ? { ...h, todayStatus: status } : h,
-        ),
+        // Estado y semana cambian en el mismo set: si llegaran por separado, al
+        // desmarcar se vería un instante "semana cumplida". Si falla la escritura
+        // no cambia ninguno.
+        habits: state.habits.map((h) => {
+          if (h.id !== id) return h;
+          const delta = Number(status === "done") - Number(h.todayStatus === "done");
+          return { ...h, todayStatus: status, weekDone: Math.max(0, h.weekDone + delta) };
+        }),
       }));
     } catch (error) {
       console.error("Error setting today status:", error);

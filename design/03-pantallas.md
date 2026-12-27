@@ -63,7 +63,7 @@ Celebración de hito (overlay, desde Hoy o Detalle al marcar)
 4. Padding inferior de `layout.contentBottomPad`.
 5. `TabBar` (C6) flotando encima.
 
-- **Orden de los tiles:** igual que hoy. Primero los pendientes, luego los saltados y al final los hechos (y los semanales con la meta cumplida). Dentro de cada grupo se mantiene el orden. *En el mockup aparecen los hechos primero solo para enseñar los estados.*
+- **Orden de los tiles:** primero los pendientes, luego los saltados y al final los **completados** según C3: los hechos y los semanales con la meta cumplida, estos últimos aunque hoy estén sin marcar o saltados. Dentro de cada grupo se mantiene el orden. *En el mockup aparecen los hechos primero solo para enseñar los estados.*
 - **Al marcar como hecho:** el tile cambia de estado en su sitio y se recoloca **800 ms después** con `LinearTransition` de Reanimated (220 ms), para que el usuario vea el cambio antes de que se mueva. Con "reducir movimiento" se recoloca sin animación.
 
 ### Estados de la pantalla
@@ -72,7 +72,7 @@ Celebración de hito (overlay, desde Hoy o Detalle al marcar)
 | **Cargando** (primera lectura de la DB) | Cabecera real. Una tarjeta de 144 de alto y 4 tiles esqueleto (`surface`, borde `hairline`, sin contenido) con un pulso de opacidad de 1 a 0,6 en 900 ms en bucle. Sin pulso con "reducir movimiento". |
 | **Vacío** (0 hábitos) | Ver abajo. |
 | **Con hábitos** | Lo descrito arriba. |
-| **Todo hecho** | La `ProgressCard` en estado "Día completo." Los tiles, todos en estado hecho. |
+| **Todo completado** | La `ProgressCard` en estado "Día completo." Los tiles, en estado hecho; los semanales con la meta cumplida pueden verse como "semana cumplida" o "saltado". |
 | **Error de carga** | En lugar de la tarjeta y la cuadrícula, una tarjeta `surface` (radio 24, padding de 20) con el icono `CloudOff` de 24 (`textSecondary`), "No se pudieron cargar tus hábitos" en `title`, "Tus datos siguen en el teléfono. Inténtalo otra vez." en `bodySmall` y un botón secundario "Reintentar". |
 
 ### Vacío (0 hábitos)

@@ -24,22 +24,25 @@ Muestra la **racha actual más larga entre los hábitos DIARIOS**, siempre en d�
 ## C3 · ProgressCard
 - **Anatomía:** a la izquierda el `ProgressRing` y a la derecha un bloque de texto: frase en `title` y apoyo en `bodySmall` (`textSecondary`, 6 px por encima).
 - **Medidas:** padding de 20, radio `xxl` (24), fondo `surface` y borde `hairline`. Hueco de 20 entre el anillo y el texto.
-- **Progreso:** hechos hoy / total de hábitos. Un "saltado" cuenta como no hecho. Los hábitos semanales cuentan si están marcados como hechos **hoy**.
+- **Progreso:** completados / total de hábitos (decisión del usuario, 2026-12-27). El total son siempre todos los hábitos. Un hábito está **completado** si:
+  - **diario:** está marcado como hecho hoy. Un "saltado" cuenta como no hecho.
+  - **semanal:** está marcado como hecho hoy **o** ya cumplió la meta de la semana (`weekDone >= weeklyTarget`), aunque hoy esté sin marcar o saltado. Cuenta 1 como máximo: un día extra no suma más.
+  - "Te quedan {{left}}" es total − completados, y el próximo recordatorio solo mira los hábitos pendientes **no completados**.
 - **Textos según el estado** (claves nuevas `home.progressCard.*`):
 
 | Estado | Frase (`title`) | Apoyo (`bodySmall`) |
 |---|---|---|
-| 0 hechos | "Empieza por uno." | "Tienes {{total}} hábitos para hoy." |
+| 0 completados | "Empieza por uno." | "Tienes {{total}} hábitos para hoy." |
 | parcial, menos de la mitad | "Ya has empezado." | "Te quedan {{left}}." + " El próximo recordatorio es a las {{time}}." si hay uno pendiente después de ahora |
 | parcial, la mitad o más | "Vas por buen camino." | igual que el anterior |
-| todo hecho | "Día completo." | "Mañana, más." |
+| todo completado | "Día completo." | "Mañana, más." |
 
-  En "todo hecho", el arco del anillo se dibuja en `streak` en lugar de `inverse`. Es el único momento en que el acento toca el anillo.
-- **Accesibilidad:** la tarjeta es un solo elemento, con `accessibilityLabel` = "{{done}} de {{total}} hábitos hechos hoy. {{frase}}".
+  En "todo completado", el arco del anillo se dibuja en `streak` en lugar de `inverse`. Es el único momento en que el acento toca el anillo.
+- **Accesibilidad:** la tarjeta es un solo elemento, con `accessibilityLabel` = "{{done}} de {{total}} hábitos completados hoy. {{frase}}".
 
 ## C4 · ProgressRing
 - **Medidas:** 104 × 104, trazo de 8 y radio de 45 (circunferencia 282,7). El trazo tiene los extremos redondeados y empieza a las 12 (rotación de −90°).
-- **Colores:** pista `track` y arco `inverse` (o `streak` si está todo hecho).
+- **Colores:** pista `track` y arco `inverse` (o `streak` si está todo completado).
 - **Centro:** "3/5" en `numeralL` con `tabular-nums`.
 - **Animación:** al cambiar el valor, `strokeDashoffset` se anima en `motion.slow` (420 ms, ease-out). Con "reducir movimiento" el cambio es instantáneo.
 - **Implementación:** `react-native-svg` (ya viene con Expo) con `Animated` de Reanimated en `strokeDashoffset`.
@@ -64,15 +67,27 @@ Muestra la **racha actual más larga entre los hábitos DIARIOS**, siempre en d�
 |---|---|---|---|---|---|
 | **Pendiente** | `surface` | 1 px `hairline` | color del hábito | círculo vacío de 28, borde 1,5 `textPrimary` | `caption` `textSecondary`: "{{hora}} · " si hay recordatorio, y la racha (`numeralS`, `streak`) + " días" |
 | **Hecho** | `inverse` | ninguno | `onInverse` | círculo relleno de 28 en `onInverse` con un check de 16 en `inverse` (trazo 3) | número `streakOnInverse` + " días" en `onInverseSecondary` |
+| **Semana cumplida** (solo semanales: meta cumplida y hoy sin marcar) | `track` | 1 px `track` (no se ve; evita saltos de tamaño) | color del hábito | círculo de 28 con borde 1,5 `textPrimary` y un `Plus` de 14 en `textPrimary` (trazo 2,25) | "3/3 esta semana" + `Check` de 12, sin hora: número en `numeralS` `textPrimary`, texto en `caption` `textSecondary` e icono en `textPrimary` |
 | **Saltado** | transparente | 1,5 discontinuo `skipped` | `textSecondary` | sin círculo: etiqueta `micro` "SALTADO" (`textSecondary`, espaciado 1) | `quote` `textSecondary`: "la racha de {{n}} se mantiene" (si n es 0: "saltado hoy") |
 | **Presionado** | el de su estado | — | — | — | escala `motion.pressScale` (0,97) durante 120 ms |
 
-**Hábito semanal** (`weeklyTarget > 0`): la línea meta muestra "{{done}}/{{target}} esta semana" en lugar de "N días". El número `{{done}}/{{target}}` va en `numeralS` y color de racha. La racha en semanas solo se muestra en Detalle. Si la meta de la semana ya está cumplida pero hoy no está marcado, el tile se ve como **pendiente**, con la meta "3/3 esta semana ✓" (el ✓ es el icono `Check` de 12).
+**Hábito semanal** (`weeklyTarget > 0`): la línea meta muestra "{{done}}/{{target}} esta semana" en lugar de "N días". El número `{{done}}/{{target}}` va en `numeralS` y color de racha. La racha en semanas solo se muestra en Detalle.
+
+**Semanal con la meta cumplida** (`weekDone >= weeklyTarget`). Cuenta como completado en la ProgressCard (C3) en los tres casos:
+
+| Hoy | Aspecto | Línea meta |
+|---|---|---|
+| Sin marcar | **Semana cumplida**: el + invita a sumar un día extra, sin pedirlo | "3/3 esta semana" + `Check` |
+| Hecho | **Hecho**, como cualquier otro | "3/3 esta semana" (o "4/3" si es un día extra) + `Check` de 12 en `onInverseSecondary` |
+| Saltado | **Saltado** (borde discontinuo y "SALTADO") | "3/3 esta semana" + `Check` de 12, todo en `textSecondary`, en lugar de la frase de la racha |
+
+- Si al desmarcar hoy la semana baja de la meta (3/3 → 2/3), el tile vuelve a **pendiente** y deja de contar. Si sigue cumplida (4/3 → 3/3), vuelve a **semana cumplida**.
+- El estado de hoy y `weekDone` tienen que cambiar en el mismo render. Si `weekDone` llega después, al desmarcar se vería un instante "semana cumplida" y el anillo contaría de más.
 
 ### Interacción
 | Gesto | Zona | Acción |
 |---|---|---|
-| Toque | **CheckBadge** (área táctil de 44 × 44 en la esquina superior derecha) | Alterna pendiente ↔ hecho. Desde saltado pasa a hecho. Al pasar a hecho: háptica `Success`. Al volver a pendiente: háptica `Light`. |
+| Toque | **CheckBadge** (área táctil de 44 × 44 en la esquina superior derecha) | Alterna pendiente ↔ hecho. Desde saltado pasa a hecho. En "semana cumplida", el + marca hoy como hecho (día extra). Al pasar a hecho: háptica `Success`. Al volver a pendiente: háptica `Light`. |
 | Toque | Resto del tile | Abre **Detalle** |
 | Pulsación larga (400 ms) | Todo el tile | Abre la **hoja de acciones** (C9) con: Marcar como saltado / Quitar "saltado", Editar, Eliminar |
 
@@ -83,8 +98,8 @@ Muestra la **racha actual más larga entre los hábitos DIARIOS**, siempre en d�
 El fondo y el borde cruzan en `motion.base` (220 ms) con `interpolateColor`. El CheckBadge hace un muelle (`motion.spring`): escala 0,82 → 1. Con "reducir movimiento": sin muelle y con el cruce en 150 ms.
 
 ### Accesibilidad
-- El tile es un `Pressable` con `accessibilityRole="button"`. Su etiqueta es "{{nombre}}, {{estado}}, racha de {{n}} días" y su `accessibilityHint` es "Abre el detalle. Mantén pulsado para más opciones".
-- El CheckBadge es **otro** elemento accesible, con `accessibilityRole="checkbox"`, `accessibilityState={{ checked: isDone }}` y la etiqueta "Marcar {{nombre}} como hecho".
+- El tile es un `Pressable` con `accessibilityRole="button"`. Su etiqueta es "{{nombre}}, {{estado}}, racha de {{n}} días" en los diarios y "{{nombre}}, {{estado}}, {{done}} de {{target}} esta semana" en los semanales (`a11y.tileWeek`; su racha va en semanas, no en días). En "semana cumplida", el estado es "semana cumplida" (`home.tile.weekMet`). Su `accessibilityHint` es "Abre el detalle. Mantén pulsado para más opciones".
+- El CheckBadge es **otro** elemento accesible, con `accessibilityRole="checkbox"`, `accessibilityState={{ checked: isDone }}` y la etiqueta "Marcar {{nombre}} como hecho". En "semana cumplida": `checked: false` y la etiqueta "Marcar {{nombre}} como hecho hoy, día extra" (`a11y.markExtra`).
 - `accessibilityActions` en el tile: `[{name:'activate'}, {name:'longpress', label:'Más opciones'}]`, para que TalkBack pueda abrir la hoja sin el gesto.
 
 ## C6 · TabBar (flotante)

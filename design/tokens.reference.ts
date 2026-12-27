@@ -13,7 +13,7 @@ export type ThemeColors = {
   bg: string;              // fondo de pantalla
   surface: string;         // tarjetas, tiles pendientes, barra de pestañas, inputs
   hairline: string;        // bordes de 1px y separadores (decorativo)
-  track: string;           // pista de anillo/barras, celda vacía del calendario
+  track: string;           // pista de anillo/barras, celda vacía del calendario, tile "semana cumplida"
   textPrimary: string;     // texto principal, iconos, borde del check pendiente
   textSecondary: string;   // texto secundario, labels, pestaña inactiva
   inverse: string;         // relleno "hecho", botón primario, FAB

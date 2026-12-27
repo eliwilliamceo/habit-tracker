@@ -1,5 +1,6 @@
 import { Habit, Reminder, CheckStatus } from "../store/useHabitStore";
-import { localDateStr } from "../utils/date";
+import { localDateStr, localDateFromUtc } from "../utils/date";
+import { currentWeekMondayKey } from "../utils/frequency";
 import { CheckMark } from "../utils/habitStats";
 import { initDB } from "./db";
 
@@ -9,6 +10,8 @@ type HabitRow = {
   anchor: string | null;
   color: string | null;
   weeklyTarget: number | null;
+  createdAt: string | null;
+  weekDone: number;
   todayStatus: string | null;
 };
 
@@ -19,7 +22,7 @@ type ReminderRow = {
   minute: number;
 };
 
-type CheckInWithHabitRow = { habitId: number; date: string };
+type CheckInWithHabitRow = CheckMark & { habitId: number };
 
 export const habitService = {
   // 1. Obtener todos los hábitos con todos sus recordatorios + si completó hoy.
@@ -31,12 +34,14 @@ export const habitService = {
     const today = localDateStr();
     const habitRows = await db.getAllAsync<HabitRow>(
       `
-      SELECT h.id, h.name, h.anchor, h.color, h.weeklyTarget, c.status AS todayStatus
+      SELECT h.id, h.name, h.anchor, h.color, h.weeklyTarget, h.createdAt, c.status AS todayStatus,
+        (SELECT COUNT(*) FROM checkins w
+         WHERE w.habitId = h.id AND w.status = 'done' AND w.date BETWEEN ? AND ?) AS weekDone
       FROM habits h
       LEFT JOIN checkins c ON c.habitId = h.id AND c.date = ?
       ORDER BY h.id DESC
       `,
-      [today],
+      [currentWeekMondayKey(), today, today],
     );
 
     const reminderRows = await db.getAllAsync<ReminderRow>(
@@ -56,7 +61,9 @@ export const habitService = {
       anchor: r.anchor,
       color: r.color,
       weeklyTarget: r.weeklyTarget,
+      createdOn: localDateFromUtc(r.createdAt),
       todayStatus: (r.todayStatus as CheckStatus) ?? "pending",
+      weekDone: r.weekDone,
       reminders: remindersByHabit.get(r.id) ?? [],
     }));
   },
@@ -71,26 +78,16 @@ export const habitService = {
     return rows.map((row) => ({ date: row.date, status: row.status }));
   },
 
-  // 2a. Solo fechas 'done' de un hábito (para racha / detección de hito).
-  async getDoneDatesForHabit(habitId: number): Promise<string[]> {
-    const db = await initDB();
-    const rows = await db.getAllAsync<{ date: string }>(
-      "SELECT date FROM checkins WHERE habitId = ? AND status = 'done'",
-      [habitId],
-    );
-    return rows.map((r) => r.date);
-  },
-
-  // 2b. Todas las fechas de check-in agrupadas por hábito (batch — evita N queries)
-  async getAllCheckInsByHabit(): Promise<Map<number, string[]>> {
+  // 2b. Todas las marcas (hechas y saltadas) agrupadas por hábito (batch — evita N queries)
+  async getAllCheckInsByHabit(): Promise<Map<number, CheckMark[]>> {
     const db = await initDB();
     const rows = await db.getAllAsync<CheckInWithHabitRow>(
-      "SELECT habitId, date FROM checkins WHERE status = 'done' ORDER BY habitId, date",
+      "SELECT habitId, date, status FROM checkins ORDER BY habitId, date",
     );
-    const map = new Map<number, string[]>();
+    const map = new Map<number, CheckMark[]>();
     for (const row of rows) {
       const arr = map.get(row.habitId) ?? [];
-      arr.push(row.date);
+      arr.push({ date: row.date, status: row.status });
       map.set(row.habitId, arr);
     }
     return map;

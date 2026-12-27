@@ -70,7 +70,8 @@ npx expo install react-native-svg expo-font @expo-google-fonts/fraunces @expo-go
 - [ ] Con el tamaño de texto del sistema al **máximo**: Hoy pasa a 1 columna, nada se corta en Onboarding, Crear ni Celebración, y los botones principales siguen visibles.
 - [ ] Con TalkBack se puede marcar como hecho, saltar, editar y eliminar sin hacer gestos.
 - [ ] Con "Eliminar animaciones" activado (Ajustes de desarrollador), no hay muelles ni desplazamientos.
-- [ ] Los estados hecho, saltado y pendiente se distinguen en escala de grises.
+- [ ] Los estados hecho, saltado, pendiente y semana cumplida se distinguen en escala de grises.
+- [ ] Con un semanal en 3/3 sin marcar hoy y todo lo demás hecho, Hoy muestra "Día completo.". Al tocar su + pasa a hecho (4/3), y al desmarcarlo vuelve a "semana cumplida" sin parpadeo.
 - [ ] Todo lo pulsable mide ≥ 44 × 44.
 
 ## Fuera de alcance de v1

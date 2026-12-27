@@ -7,6 +7,7 @@
   - hecho = relleno sólido + check
   - saltado = borde discontinuo + la palabra "SALTADO"
   - pendiente = círculo vacío
+  - semana cumplida (semanales) = círculo con un + y un check junto a "3/3 esta semana"
 
 ## Letra grande (Xiaomi: Ajustes → Pantalla → Tamaño del texto)
 Se lee `const { fontScale } = useWindowDimensions()`. Se definen dos umbrales:
@@ -29,7 +30,7 @@ Se lee `const { fontScale } = useWindowDimensions()`. Se definen dos umbrales:
 - Los iconos decorativos llevan `accessibilityElementsHidden` / `importantForAccessibility="no"`.
 - **Orden de lectura en Hoy:** cabecera → tarjeta de progreso → tiles en orden de lectura → TabBar.
 - Los gestos tienen alternativa: la pulsación larga equivale a `accessibilityActions`, y deslizar en el onboarding se puede sustituir por el botón "Siguiente".
-- Al cambiar un estado se anuncia el resultado ("Leer 20 páginas, hecho").
+- Al cambiar un estado se anuncia el resultado ("Leer 20 páginas, hecho"). Si al desmarcar o quitar "saltado" un semanal sigue con la meta cumplida, se anuncia "Gimnasio, semana cumplida", no "pendiente".
 
 ## Áreas táctiles
 - El mínimo es 44 × 44 en todo lo pulsable, incluidos el CheckBadge (dibujado a 28), los ColorDot (32) y la × de los chips (usar `hitSlop`).

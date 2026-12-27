@@ -29,6 +29,8 @@ Calculado con la fórmula de luminancia relativa. Se exige 4,5:1 para texto y 3:
 | onInverse / inverse | 15,71 | 15,34 |
 | onInverseSecondary / inverse | 10,66 | 7,93 |
 | streakOnInverse / inverse | 5,43 | 4,99 |
+| textPrimary / track | 13,60 | 12,22 |
+| textSecondary / track | 5,34 | 5,38 |
 | skipped (borde) / bg | 3,25 | 3,33 |
 | danger / surface | 6,83 | 6,09 |
 
@@ -44,6 +46,8 @@ Colores de hábito (icono sobre `surface`, el peor caso):
 | teal | #1F6A73 | 5,97 | #6CB8C1 | 7,33 |
 | rosa | #A3375F | 6,15 | #E38AAB | 6,72 |
 | grafito | #4A453C | 9,11 | #BDB5A6 | 8,17 |
+
+En el tile "semana cumplida" el icono va sobre `track`: el peor caso es ocre en claro (3,87) y bermellón en oscuro (4,49), ambos por encima de 3:1. Ahí el número va en `textPrimary` y no en `streak`, que en oscuro se queda en 4,49. El relleno `track` apenas contrasta con `bg` (1,16 / 1,26): el estado lo dan el + y el check.
 
 `hairline` sobre `bg` da 1,27:1. Es decorativo a propósito: ningún estado depende de él.
 

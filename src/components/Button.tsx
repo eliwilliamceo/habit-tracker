@@ -1,11 +1,11 @@
-// C10 · Botones: primario, secundario y texto (design/02-componentes.md).
+// C10 · Botones: primario, secundario, texto y destructivo (design/02-componentes.md).
 import React from "react";
 import { Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from "react-native";
 import { useThemeColors } from "../theme/useTheme";
 import { motion, radius } from "../theme/tokens";
 import { textStyle } from "../theme/typography";
 
-type Variant = "primary" | "secondary" | "text";
+type Variant = "primary" | "secondary" | "text" | "destructive";
 
 type Props = {
   label: string;
@@ -31,9 +31,10 @@ export function Button({ label, onPress, variant = "primary", disabled, style, a
             borderRadius: radius.pill,
             paddingHorizontal: 28,
           }
-        : { minHeight: 44, paddingHorizontal: 8 };
+        : { minHeight: variant === "destructive" ? 52 : 44, paddingHorizontal: 8 };
 
-  const textColor = variant === "primary" ? colors.onInverse : colors.textPrimary;
+  const textColor =
+    variant === "primary" ? colors.onInverse : variant === "destructive" ? colors.danger : colors.textPrimary;
 
   return (
     <Pressable

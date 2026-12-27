@@ -24,9 +24,10 @@ Estas son las claves **nuevas o cambiadas** para `src/i18n/locales/es.ts` y `en.
 | `home.progressCard.nextReminder` | El próximo recordatorio es a las {{time}}. | Next reminder at {{time}}. |
 | `home.progressCard.done` | Día completo. | Day complete. |
 | `home.progressCard.doneBody` | Mañana, más. | More tomorrow. |
-| `home.progressCard.a11y` | {{done}} de {{total}} hábitos hechos hoy. | {{done}} of {{total}} habits done today. |
+| `home.progressCard.a11y` | {{done}} de {{total}} hábitos completados hoy. | {{done}} of {{total}} habits completed today. |
 | `home.tile.days_one` / `_other` | {{count}} día / {{count}} días | {{count}} day / {{count}} days |
 | `home.tile.week` | {{done}}/{{target}} esta semana | {{done}}/{{target}} this week |
+| `home.tile.weekMet` (solo lector de pantalla) | semana cumplida | weekly goal met |
 | `home.tile.skipped` | saltado | skipped |
 | `home.tile.skippedKeeps` | la racha de {{count}} se mantiene | your {{count}} streak is safe |
 | `home.tile.skippedToday` | saltado hoy | skipped today |
@@ -130,6 +131,8 @@ Los títulos y textos de las diapositivas no cambian.
 | `a11y.back` | Volver | Back |
 | `a11y.more` | Más opciones | More options |
 | `a11y.markDone` | Marcar {{name}} como hecho | Mark {{name}} as done |
-| `a11y.tile` | {{name}}, {{status}}, racha de {{count}} días | {{name}}, {{status}}, {{count}}-day streak |
+| `a11y.markExtra` | Marcar {{name}} como hecho hoy, día extra | Mark {{name}} as done today, extra day |
+| `a11y.tile` (diarios) | {{name}}, {{status}}, racha de {{count}} días | {{name}}, {{status}}, {{count}}-day streak |
+| `a11y.tileWeek` (semanales) | {{name}}, {{status}}, {{done}} de {{target}} esta semana | {{name}}, {{status}}, {{done}} of {{target}} this week |
 | `a11y.tileHint` | Abre el detalle. Mantén pulsado para más opciones. | Opens details. Long-press for more options. |
 | `a11y.moreOptions` | Más opciones | More options |

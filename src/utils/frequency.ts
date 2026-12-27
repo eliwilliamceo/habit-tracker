@@ -26,10 +26,6 @@ const weeklyCounts = (doneDates: string[]): Map<string, number> => {
   return counts;
 };
 
-// Cuántos 'done' llevas en la semana actual.
-export const doneThisWeek = (doneDates: string[]): number =>
-  weeklyCounts(doneDates).get(currentWeekMondayKey()) ?? 0;
-
 // Racha en SEMANAS: semanas consecutivas que cumplieron el target.
 // La semana actual NO rompe la racha si aún no llega al target (en progreso).
 export const calculateWeeklyStreak = (

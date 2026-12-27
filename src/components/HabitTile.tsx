@@ -1,4 +1,4 @@
-// C5 · HabitTile: estados pendiente / hecho / saltado (design/02-componentes.md).
+// C5 · HabitTile: estados pendiente / hecho / saltado / semana cumplida (design/02-componentes.md).
 // Dos elementos accesibles hermanos: el tile (abre Detalle, pulsación larga =
 // hoja de acciones) y el CheckBadge (alterna hecho). Por eso el check no va
 // dentro del Pressable del tile: TalkBack no podría enfocarlo por separado.
@@ -18,7 +18,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from "react-native-reanimated";
-import { Check } from "lucide-react-native";
+import { Check, Plus } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import type { CheckStatus } from "../store/useHabitStore";
 import { useScheme, useThemeColors } from "../theme/useTheme";
@@ -93,10 +93,18 @@ export function HabitTile({ data, width, horizontal = false, onToggleDone, onOpe
   const isDone = status === "done";
   const isSkipped = status === "skipped";
   const weekMet = !!weekly && weekly.done >= weekly.target;
+  // "Semana cumplida": meta cumplida y hoy sin marcar. El + invita a un día extra.
+  const isWeekMetPending = weekMet && status === "pending";
 
   // ── Colores por estado ────────────────────────────────────────────────
-  const bg = isDone ? colors.inverse : isSkipped ? `${colors.surface}00` : colors.surface;
-  const borderColor = isDone ? colors.inverse : isSkipped ? colors.skipped : colors.hairline;
+  const bg = isDone ? colors.inverse : isSkipped ? `${colors.surface}00` : isWeekMetPending ? colors.track : colors.surface;
+  const borderColor = isDone
+    ? colors.inverse
+    : isSkipped
+      ? colors.skipped
+      : isWeekMetPending
+        ? colors.track
+        : colors.hairline;
   const crossMs = reduceMotion ? motion.fast : motion.base;
 
   const pressScale = useSharedValue(1);
@@ -130,46 +138,44 @@ export function HabitTile({ data, width, horizontal = false, onToggleDone, onOpe
   const caption = textStyle("caption");
   const numeral = [textStyle("numeralS"), tabularNums];
   let meta: React.ReactNode;
-  if (isSkipped) {
+  if (isSkipped && !weekMet) {
     meta = (
       <Text style={[textStyle("quote"), { color: colors.textSecondary }]}>
         {streak > 0 ? t("home.tile.skippedKeeps", { count: streak }) : t("home.tile.skippedToday")}
       </Text>
     );
-  } else if (isDone) {
-    const full = weekly
-      ? t("home.tile.week", { done: weekly.done, target: weekly.target })
-      : t("home.tile.days", { count: streak });
-    const num = weekly ? `${weekly.done}/${weekly.target}` : String(streak);
-    meta = (
-      <NumberedText
-        full={full}
-        num={num}
-        baseStyle={[caption, { color: colors.onInverseSecondary }]}
-        numStyle={[...numeral, { color: colors.streakOnInverse }]}
-      />
-    );
   } else {
-    const prefix = data.reminderTime ? `${data.reminderTime} · ` : undefined;
     const full = weekly
       ? t("home.tile.week", { done: weekly.done, target: weekly.target })
       : t("home.tile.days", { count: streak });
     const num = weekly ? `${weekly.done}/${weekly.target}` : String(streak);
-    // Racha 0 sin acento, como en Detalle y Progreso.
-    const numColor = !weekly && streak === 0 ? colors.textSecondary : colors.streak;
+    // La hora solo se ve en pendiente; con la semana cumplida ya no hace falta.
+    const prefix = status === "pending" && !weekMet && data.reminderTime ? `${data.reminderTime} · ` : undefined;
+    const textColor = isDone ? colors.onInverseSecondary : colors.textSecondary;
+    const numColor = isDone
+      ? colors.streakOnInverse
+      : isSkipped
+        ? colors.textSecondary
+        : isWeekMetPending
+          ? colors.textPrimary
+          : // Racha 0 sin acento, como en Detalle y Progreso.
+            !weekly && streak === 0
+            ? colors.textSecondary
+            : colors.streak;
+    const checkColor = isWeekMetPending ? colors.textPrimary : textColor;
     meta = (
       <View style={styles.metaRow}>
         <NumberedText
           full={full}
           num={num}
           prefix={prefix}
-          baseStyle={[caption, styles.metaText, { color: colors.textSecondary }]}
+          baseStyle={[caption, styles.metaText, { color: textColor }]}
           numStyle={[...numeral, { color: numColor }]}
         />
         {weekMet && (
           <Check
             size={12}
-            color={colors.streak}
+            color={checkColor}
             strokeWidth={2.5}
             style={styles.metaCheck}
             accessibilityElementsHidden
@@ -181,7 +187,10 @@ export function HabitTile({ data, width, horizontal = false, onToggleDone, onOpe
   }
 
   // ── Accesibilidad ─────────────────────────────────────────────────────
-  const statusLabel = t(`detail.status.${status}`);
+  const statusLabel = isWeekMetPending ? t("home.tile.weekMet") : t(`detail.status.${status}`);
+  const tileLabel = weekly
+    ? t("a11y.tileWeek", { name: data.name, status: statusLabel, done: weekly.done, target: weekly.target })
+    : t("a11y.tile", { name: data.name, status: statusLabel, count: streak });
   const onAccessibilityAction = (e: AccessibilityActionEvent) => {
     if (e.nativeEvent.actionName === "activate") onOpen?.();
     if (e.nativeEvent.actionName === "longpress") onLongPress?.();
@@ -240,7 +249,7 @@ export function HabitTile({ data, width, horizontal = false, onToggleDone, onOpe
           pressScale.value = withTiming(1, { duration: 120 });
         }}
         accessibilityRole="button"
-        accessibilityLabel={t("a11y.tile", { name: data.name, status: statusLabel, count: streak })}
+        accessibilityLabel={tileLabel}
         accessibilityHint={t("a11y.tileHint")}
         accessibilityActions={[{ name: "activate" }, { name: "longpress", label: t("a11y.moreOptions") }]}
         onAccessibilityAction={onAccessibilityAction}
@@ -254,7 +263,7 @@ export function HabitTile({ data, width, horizontal = false, onToggleDone, onOpe
         style={[styles.badgeTouch, horizontal ? styles.badgeTouchH : styles.badgeTouchV]}
         accessibilityRole="checkbox"
         accessibilityState={{ checked: isDone }}
-        accessibilityLabel={t("a11y.markDone", { name: data.name })}
+        accessibilityLabel={t(isWeekMetPending ? "a11y.markExtra" : "a11y.markDone", { name: data.name })}
       >
         <Animated.View style={badgeStyle}>
           {isSkipped ? (
@@ -266,7 +275,9 @@ export function HabitTile({ data, width, horizontal = false, onToggleDone, onOpe
               <Check size={16} color={colors.inverse} strokeWidth={icon.strokeWidthCheck} />
             </View>
           ) : (
-            <View style={[styles.check, styles.checkEmpty, { borderColor: colors.textPrimary }]} />
+            <View style={[styles.check, styles.checkEmpty, { borderColor: colors.textPrimary }]}>
+              {isWeekMetPending && <Plus size={14} color={colors.textPrimary} strokeWidth={2.25} />}
+            </View>
           )}
         </Animated.View>
       </Pressable>

@@ -2,7 +2,6 @@
 // cuadrícula de tiles. Estados: cargando, vacío, con hábitos y error.
 import React from 'react';
 import {
-  AccessibilityInfo,
   Alert,
   AppState,
   ScrollView,
@@ -22,14 +21,14 @@ import Animated, {
 import * as Haptics from 'expo-haptics';
 import { useTranslation } from 'react-i18next';
 import { CloudOff, Pencil, SkipForward, Trash2, Undo2 } from 'lucide-react-native';
-import { useHabitStore, Habit, CheckStatus } from '../store/useHabitStore';
-import { useScheme, useThemeColors } from '../theme/useTheme';
+import { useHabitStore, Habit } from '../store/useHabitStore';
+import { useCheckIn } from '../hooks/useCheckIn';
+import { useThemeColors } from '../theme/useTheme';
 import { icon, layout, radius } from '../theme/tokens';
 import { textStyle, type } from '../theme/typography';
-import { resolveHabitColor } from '../theme/habitColors';
-import { calculateStreak } from '../utils/streakCalculator';
-import { calculateWeeklyStreak, doneThisWeek } from '../utils/frequency';
-import { isMilestone } from '../utils/milestones';
+import { summarizeStreak } from '../utils/streakCalculator';
+import { calculateWeeklyStreak } from '../utils/frequency';
+import { isCompletedToday, isWeeklyHabit } from '../utils/completion';
 import { localDateStr } from '../utils/date';
 import { formatTime } from '../utils/time';
 import { habitService } from '../services/habitService';
@@ -42,10 +41,6 @@ import { ActionSheet, type SheetAction } from '../components/ActionSheet';
 import { Button } from '../components/Button';
 import { Chip } from '../components/Chip';
 import { MilestoneCelebration } from '../components/MilestoneCelebration';
-
-type CardStat = { streak: number; weekDone: number };
-
-const isWeeklyHabit = (h: Habit) => h.weeklyTarget != null && h.weeklyTarget > 0;
 
 // Recordatorio a mostrar en el tile: el próximo de hoy después de ahora; si ya
 // pasaron todos, el más temprano.
@@ -66,33 +61,35 @@ const REORDER_DELAY = 800;
 
 export default function HomeScreen({ navigation }: HomeScreenProps) {
   const colors = useThemeColors();
-  const scheme = useScheme();
   const { t, i18n } = useTranslation();
   const reduceMotion = useReducedMotion();
   const { width, fontScale } = useWindowDimensions();
   const largeText = fontScale >= 1.3;
   const tileWidth = largeText ? undefined : Math.floor((width - layout.screenX * 2 - layout.gridGap) / 2);
 
-  const { habits, hasLoaded, loadError, fetchHabits, setTodayStatus, removeHabit } = useHabitStore();
+  const { habits, hasLoaded, loadError, fetchHabits, removeHabit } = useHabitStore();
 
-  // ── Stats por hábito en batch (1 query): racha (días o semanas) + semana ──
-  const [cardStats, setCardStats] = React.useState<Map<number, CardStat>>(new Map());
+  // ── Rachas en batch (1 query): en días (diarios) o semanas (semanales) ──
+  const [streaks, setStreaks] = React.useState<Map<number, number>>(new Map());
   const fetchAllStreaks = React.useCallback(async () => {
     if (habits.length === 0) {
-      setCardStats(new Map());
+      setStreaks(new Map());
       return;
     }
     try {
-      const allDates = await habitService.getAllCheckInsByHabit();
-      const map = new Map<number, CardStat>();
+      const allMarks = await habitService.getAllCheckInsByHabit();
+      const map = new Map<number, number>();
       for (const habit of habits) {
-        const done = allDates.get(habit.id) ?? [];
+        const marks = allMarks.get(habit.id) ?? [];
         const streak = isWeeklyHabit(habit)
-          ? calculateWeeklyStreak(done, habit.weeklyTarget as number)
-          : calculateStreak(done);
-        map.set(habit.id, { streak, weekDone: doneThisWeek(done) });
+          ? calculateWeeklyStreak(
+              marks.filter((m) => m.status === 'done').map((m) => m.date),
+              habit.weeklyTarget as number,
+            )
+          : summarizeStreak(marks).current;
+        map.set(habit.id, streak);
       }
-      setCardStats(map);
+      setStreaks(map);
     } catch (error) {
       console.error('Error loading streaks:', error);
     }
@@ -138,18 +135,18 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
     let max = 0;
     for (const h of habits) {
       if (isWeeklyHabit(h)) continue;
-      max = Math.max(max, cardStats.get(h.id)?.streak ?? 0);
+      max = Math.max(max, streaks.get(h.id) ?? 0);
     }
     return max;
-  }, [habits, cardStats]);
+  }, [habits, streaks]);
 
-  // ── Progreso de hoy (C3): hechos hoy / total; saltado = no hecho ──
-  const doneCount = habits.filter((h) => h.todayStatus === 'done').length;
+  // ── Progreso de hoy (C3): completados / total ──
+  const completedCount = habits.filter(isCompletedToday).length;
   const nowMin = nowMinutes();
   const nextReminder = React.useMemo(() => {
     let best: number | null = null;
     for (const h of habits) {
-      if (h.todayStatus !== 'pending') continue;
+      if (h.todayStatus !== 'pending' || isCompletedToday(h)) continue;
       for (const r of h.reminders) {
         const m = r.hour * 60 + r.minute;
         if (m > nowMin && (best == null || m < best)) best = m;
@@ -158,20 +155,12 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
     return best == null ? null : formatTime(Math.floor(best / 60), best % 60);
   }, [habits, nowMin]);
 
-  // ── Orden: pendientes, saltados y hechos (+ semanales con la meta cumplida).
-  // Estable dentro de cada grupo. Un semanal marcado hoy sigue su estado de hoy.
+  // ── Orden: pendientes, saltados y completados. Estable dentro de cada grupo.
+  // Completado se mira antes que saltado: un semanal cumplido va al final.
   const sortedIds = React.useMemo(() => {
-    const rank = (h: Habit) => {
-      if (h.todayStatus === 'done') return 2;
-      if (h.todayStatus === 'skipped') return 1;
-      if (isWeeklyHabit(h)) {
-        const done = cardStats.get(h.id)?.weekDone ?? 0;
-        if (done >= (h.weeklyTarget as number)) return 2;
-      }
-      return 0;
-    };
+    const rank = (h: Habit) => (isCompletedToday(h) ? 2 : h.todayStatus === 'skipped' ? 1 : 0);
     return [...habits].sort((a, b) => rank(a) - rank(b)).map((h) => h.id);
-  }, [habits, cardStats]);
+  }, [habits]);
 
   // El tile cambia en su sitio y se recoloca 800 ms después. Altas y bajas se
   // aplican al momento.
@@ -193,67 +182,10 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
   const habitsById = React.useMemo(() => new Map(habits.map((h) => [h.id, h])), [habits]);
   const orderedHabits = displayIds.map((id) => habitsById.get(id)).filter((h): h is Habit => !!h);
 
-  // ── Celebración: una sola vez por hábito y día ──
-  const [celebration, setCelebration] = React.useState<{ name: string; streak: number; color: string } | null>(
-    null,
-  );
-  const celebratedRef = React.useRef(new Set<string>());
-  const handleMilestone = (data: { id: number; name: string; streak: number; color: string }) => {
-    const key = `${data.id}:${data.streak}:${localDateStr()}`;
-    if (celebratedRef.current.has(key)) return;
-    celebratedRef.current.add(key);
-    setCelebration({ name: data.name, streak: data.streak, color: data.color });
-  };
-
-  // ── Cambios de estado (serializados por hábito contra toques rápidos) ──
-  const busyRef = React.useRef(new Set<number>());
-  const runExclusive = async (id: number, fn: () => Promise<void>) => {
-    if (busyRef.current.has(id)) return;
-    busyRef.current.add(id);
-    try {
-      await fn();
-    } finally {
-      busyRef.current.delete(id);
-    }
-  };
-
-  const announce = (h: Habit, status: CheckStatus) => {
-    AccessibilityInfo.announceForAccessibility(`${h.name}, ${t(`detail.status.${status}`)}`);
-  };
-
-  const toggleDone = (h: Habit) =>
-    runExclusive(h.id, async () => {
-      // La dirección se lee del store en el momento del toque.
-      const current = useHabitStore.getState().habits.find((x) => x.id === h.id);
-      if (!current) return;
-      if (current.todayStatus === 'done') {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-        await setTodayStatus(h.id, 'pending');
-        announce(h, 'pending');
-        return;
-      }
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      await setTodayStatus(h.id, 'done');
-      announce(h, 'done');
-      // Hitos solo para hábitos diarios (la racha semanal va en semanas).
-      if (!isWeeklyHabit(h)) {
-        const doneDates = await habitService.getDoneDatesForHabit(h.id);
-        const newStreak = calculateStreak(doneDates);
-        if (isMilestone(newStreak)) {
-          handleMilestone({ id: h.id, name: h.name, streak: newStreak, color: resolveHabitColor(h.color, scheme) });
-        }
-      }
-    });
-
-  const toggleSkip = (h: Habit) =>
-    runExclusive(h.id, async () => {
-      const current = useHabitStore.getState().habits.find((x) => x.id === h.id);
-      if (!current) return;
-      const next: CheckStatus = current.todayStatus === 'skipped' ? 'pending' : 'skipped';
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      await setTodayStatus(h.id, next);
-      announce(h, next);
-    });
+  // ── Cambios de estado y celebración (compartidos con Detalle) ──
+  const { changeStatus, celebration, closeCelebration } = useCheckIn();
+  const toggleDone = (h: Habit) => changeStatus(h.id, (s) => (s === 'done' ? 'pending' : 'done'));
+  const toggleSkip = (h: Habit) => changeStatus(h.id, (s) => (s === 'skipped' ? 'pending' : 'skipped'));
 
   // ── Hoja de acciones (pulsación larga) ──
   const [sheetHabitId, setSheetHabitId] = React.useState<number | null>(null);
@@ -382,13 +314,12 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
         {hasLoaded && habits.length > 0 && (
           <>
             <View style={styles.progressWrap}>
-              <ProgressCard done={doneCount} total={habits.length} nextReminder={nextReminder} />
+              <ProgressCard done={completedCount} total={habits.length} nextReminder={nextReminder} />
             </View>
             <View style={[styles.grid, largeText && styles.gridSingle]}>
               {orderedHabits.map((h) => {
-                const stat = cardStats.get(h.id);
                 const weekly = isWeeklyHabit(h)
-                  ? { done: stat?.weekDone ?? 0, target: h.weeklyTarget as number }
+                  ? { done: h.weekDone, target: h.weeklyTarget as number }
                   : undefined;
                 return (
                   <Animated.View
@@ -403,7 +334,7 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
                         name: h.name,
                         color: h.color,
                         status: h.todayStatus,
-                        streak: stat?.streak ?? 0,
+                        streak: streaks.get(h.id) ?? 0,
                         weekly,
                         reminderTime: tileReminder(h, nowMin),
                       }}
@@ -432,7 +363,7 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
           habitName={celebration.name}
           streak={celebration.streak}
           color={celebration.color}
-          onClose={() => setCelebration(null)}
+          onClose={closeCelebration}
         />
       )}
     </View>

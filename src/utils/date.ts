@@ -7,3 +7,10 @@ export const localDateStr = (d: Date = new Date()): string => {
   const day = String(d.getDate()).padStart(2, "0");
   return `${y}-${m}-${day}`;
 };
+
+// SQLite guarda CURRENT_TIMESTAMP en UTC ("YYYY-MM-DD HH:MM:SS"): lo pasa al día local.
+export const localDateFromUtc = (timestamp: string | null): string | null => {
+  if (!timestamp) return null;
+  const d = new Date(timestamp.replace(" ", "T") + "Z");
+  return Number.isNaN(d.getTime()) ? null : localDateStr(d);
+};

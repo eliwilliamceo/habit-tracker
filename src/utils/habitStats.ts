@@ -1,5 +1,5 @@
 import { localDateStr } from "./date";
-import { calculateStreak } from "./streakCalculator";
+import { summarizeStreak } from "./streakCalculator";
 import { calculateWeeklyStreak, bestWeeklyStreak } from "./frequency";
 
 const todayDate = () => {
@@ -14,7 +14,8 @@ export type CheckMark = { date: string; status: "done" | "skipped" };
 
 export interface HeatmapCell {
   date: string;
-  state: "done" | "skipped" | "empty" | "future";
+  // "before" = día anterior a la creación del hábito y sin marca.
+  state: "done" | "skipped" | "empty" | "future" | "before";
   isToday: boolean;
 }
 
@@ -28,24 +29,10 @@ export interface HabitStats {
   heatmap: HeatmapCell[][];
 }
 
-const computeBestStreak = (sortedDates: string[]): number => {
-  if (sortedDates.length === 0) return 0;
-  let best = 1;
-  let cur = 1;
-  let prev = new Date(sortedDates[0] + "T00:00:00");
-  for (let i = 1; i < sortedDates.length; i++) {
-    const next = new Date(sortedDates[i] + "T00:00:00");
-    const diffDays = Math.round((next.getTime() - prev.getTime()) / 86400000);
-    cur = diffDays === 1 ? cur + 1 : 1;
-    if (cur > best) best = cur;
-    prev = next;
-  }
-  return best;
-};
-
 const buildHeatmap = (
   doneSet: Set<string>,
   skippedSet: Set<string>,
+  createdOn: string | null,
   weeks = 5,
 ): HeatmapCell[][] => {
   const today = todayDate();
@@ -70,7 +57,9 @@ const buildHeatmap = (
           ? "done"
           : skippedSet.has(dateStr)
             ? "skipped"
-            : "empty";
+            : createdOn != null && dateStr < createdOn && dateStr !== todayStr
+              ? "before"
+              : "empty";
     grid.push({ date: dateStr, state, isToday: dateStr === todayStr });
   }
 
@@ -84,6 +73,7 @@ const buildHeatmap = (
 export const buildHabitStats = (
   marks: CheckMark[],
   weeklyTarget?: number | null,
+  createdOn?: string | null,
 ): HabitStats => {
   const doneDates = marks.filter((m) => m.status === "done").map((m) => m.date);
   const skippedDates = marks
@@ -91,7 +81,6 @@ export const buildHabitStats = (
     .map((m) => m.date);
   const doneSet = new Set(doneDates);
   const skippedSet = new Set(skippedDates);
-  const sortedDone = [...doneDates].sort();
 
   // Días "done" en los últimos 30 (no en el futuro)
   const today = todayDate();
@@ -104,12 +93,12 @@ export const buildHabitStats = (
 
   // Hábito semanal → racha en SEMANAS; diario → racha en DÍAS.
   const isWeekly = weeklyTarget != null && weeklyTarget > 0;
-  const currentStreak = isWeekly
-    ? calculateWeeklyStreak(doneDates, weeklyTarget as number)
-    : calculateStreak(doneDates);
-  const bestStreak = isWeekly
-    ? bestWeeklyStreak(doneDates, weeklyTarget as number)
-    : computeBestStreak(sortedDone);
+  const { current: currentStreak, best: bestStreak } = isWeekly
+    ? {
+        current: calculateWeeklyStreak(doneDates, weeklyTarget as number),
+        best: bestWeeklyStreak(doneDates, weeklyTarget as number),
+      }
+    : summarizeStreak(marks);
 
   return {
     currentStreak,
@@ -120,6 +109,6 @@ export const buildHabitStats = (
     last30DaysRate: isWeekly
       ? Math.min(1, last30Count / (((weeklyTarget as number) * 30) / 7))
       : last30Count / 30,
-    heatmap: buildHeatmap(doneSet, skippedSet),
+    heatmap: buildHeatmap(doneSet, skippedSet, createdOn ?? null),
   };
 };
