@@ -46,6 +46,8 @@ export default function CreateHabitScreen({ route, navigation }: CreateHabitScre
   const { t } = useTranslation();
 
   const editingId: number | undefined = route?.params?.habitId;
+  // Nombre sugerido desde las ideas del estado vacío de Hoy.
+  const presetName: string = route?.params?.presetName ?? "";
   const isEditing = editingId != null;
   const editingHabit = useHabitStore((s) =>
     editingId != null ? s.habits.find((h) => h.id === editingId) : undefined,
@@ -55,7 +57,7 @@ export default function CreateHabitScreen({ route, navigation }: CreateHabitScre
   const initial = React.useMemo(() => {
     if (!editingHabit) {
       return {
-        name: "",
+        name: presetName,
         anchor: "",
         color: DEFAULT_HABIT_COLOR as string,
         weeklyTarget: null as number | null,
@@ -72,7 +74,7 @@ export default function CreateHabitScreen({ route, navigation }: CreateHabitScre
         minute: r.minute,
       })),
     };
-  }, [editingHabit]);
+  }, [editingHabit, presetName]);
 
   const [name, setName] = useState(initial.name);
   const [anchor, setAnchor] = useState(initial.anchor);

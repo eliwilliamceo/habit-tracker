@@ -27,6 +27,10 @@ export type ReminderInput = { hour: number; minute: number };
 interface HabitState {
   habits: Habit[];
   isLoading: boolean;
+  // true tras la primera lectura correcta de la DB (Hoy muestra esqueletos antes).
+  hasLoaded: boolean;
+  // true si la última lectura falló (Hoy muestra el estado de error con "Reintentar").
+  loadError: boolean;
   fetchHabits: () => Promise<void>;
   addHabit: (
     name: string,
@@ -81,15 +85,17 @@ async function persistRemindersFor(
 export const useHabitStore = create<HabitState>((set, get) => ({
   habits: [],
   isLoading: false,
+  hasLoaded: false,
+  loadError: false,
 
   fetchHabits: async () => {
     set({ isLoading: true });
     try {
       const habits = await habitService.getAllHabits();
-      set({ habits, isLoading: false });
+      set({ habits, isLoading: false, hasLoaded: true, loadError: false });
     } catch (error) {
       console.error("Error fetching habits:", error);
-      set({ isLoading: false });
+      set({ isLoading: false, loadError: true });
     }
   },
 

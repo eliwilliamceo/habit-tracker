@@ -13,25 +13,67 @@ export const en = {
   },
 
   progress: {
+    legalLink: "Privacy · Terms",
     title: "Progress",
     overline: "last 30 days",
   },
 
+  actions: {
+    skip: "Mark as skipped",
+    unskip: "Undo skip",
+    edit: "Edit",
+    delete: "Delete",
+  },
+
+  a11y: {
+    back: "Back",
+    more: "More options",
+    markDone: "Mark {{name}} as done",
+    tile_one: "{{name}}, {{status}}, {{count}}-day streak",
+    tile_other: "{{name}}, {{status}}, {{count}}-day streak",
+    tileHint: "Opens details. Long-press for more options.",
+    moreOptions: "More options",
+  },
+
   home: {
-    greeting: {
-      morning: "Good morning",
-      afternoon: "Good afternoon",
-      evening: "Good evening",
+    title: "Today",
+    streakPillA11y_one: "Longest active streak: {{count}} day",
+    streakPillA11y_other: "Longest active streak: {{count}} days",
+    progressCard: {
+      none: "Start with one.",
+      noneBody_one: "You have {{count}} habit for today.",
+      noneBody_other: "You have {{count}} habits for today.",
+      started: "You've started.",
+      onTrack: "You're on track.",
+      left_one: "{{count}} left.",
+      left_other: "{{count}} left.",
+      nextReminder: "Next reminder at {{time}}.",
+      done: "Day complete.",
+      doneBody: "More tomorrow.",
+      a11y: "{{done}} of {{total}} habits done today.",
     },
-    progress: "Today: {{completed}} of {{total}}",
-    weekProgress: "{{done}}/{{target}} wk",
-    anchor: "After {{anchor}}",
-    hint: "💡 Tap to view details · long-press to delete",
-    legalLink: "Privacy · Terms",
+    tile: {
+      days_one: "{{count}} day",
+      days_other: "{{count}} days",
+      week: "{{done}}/{{target}} this week",
+      skipped: "skipped",
+      skippedKeeps: "your {{count}} streak is safe",
+      skippedToday: "skipped today",
+    },
     empty: {
-      title: "Start your first habit",
-      subtitle: "Small daily actions become who you are.",
-      cta: "Create habit",
+      overline: "your first habit",
+      title: "Start with a small one.",
+      subtitle: "Something you can do in two minutes. The rest will follow.",
+      ideas: "Ideas to start",
+      idea1: "Drink a glass of water",
+      idea2: "Read one page",
+      idea3: "Walk for 10 minutes",
+      cta: "Create my first habit",
+    },
+    error: {
+      title: "Couldn't load your habits",
+      body: "Your data is still on your phone. Try again.",
+      retry: "Try again",
     },
     deleteConfirm: {
       title: "Delete habit",
@@ -93,6 +135,11 @@ export const en = {
   },
 
   detail: {
+    status: {
+      pending: "Pending",
+      done: "Done",
+      skipped: "Skipped",
+    },
     streak_one: "day in a row",
     streak_other: "days in a row",
     streakWeeks_one: "week in a row",

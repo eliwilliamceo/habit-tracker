@@ -1,326 +1,111 @@
+// P3 · Hoy (design/03-pantallas.md): cabecera con racha, tarjeta de progreso y
+// cuadrícula de tiles. Estados: cargando, vacío, con hábitos y error.
 import React from 'react';
 import {
-  View,
-  Text,
-  FlatList,
-  TouchableOpacity,
-  StyleSheet,
-  Pressable,
+  AccessibilityInfo,
   Alert,
-  ListRenderItem,
   AppState,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
 } from 'react-native';
 import Animated, {
-  useSharedValue,
+  LinearTransition,
   useAnimatedStyle,
-  withSequence,
+  useReducedMotion,
+  useSharedValue,
+  withRepeat,
   withTiming,
-  withSpring,
-  SharedValue,
 } from 'react-native-reanimated';
-import ReanimatedSwipeable, {
-  SwipeableMethods,
-} from 'react-native-gesture-handler/ReanimatedSwipeable';
 import * as Haptics from 'expo-haptics';
 import { useTranslation } from 'react-i18next';
+import { CloudOff, Pencil, SkipForward, Trash2, Undo2 } from 'lucide-react-native';
 import { useHabitStore, Habit, CheckStatus } from '../store/useHabitStore';
-import { ThemeColors, lightColors } from '../theme/colors';
-import { useThemeColors, useIsDark } from '../theme/useTheme';
-import { Plus, Flame, Check, Bell, Link2, Target, Trash2, X, CalendarDays } from 'lucide-react-native';
+import { useScheme, useThemeColors } from '../theme/useTheme';
+import { icon, layout, radius } from '../theme/tokens';
+import { textStyle, type } from '../theme/typography';
+import { resolveHabitColor } from '../theme/habitColors';
 import { calculateStreak } from '../utils/streakCalculator';
 import { calculateWeeklyStreak, doneThisWeek } from '../utils/frequency';
-import { habitService } from '../services/habitService';
-import { HomeScreenProps } from '../navigation/types';
-import { radius } from '../theme/tokens';
-import { resolveHabitColor } from '../theme/habitColors';
-import { MilestoneCelebration } from '../components/MilestoneCelebration';
 import { isMilestone } from '../utils/milestones';
 import { localDateStr } from '../utils/date';
+import { formatTime } from '../utils/time';
+import { habitService } from '../services/habitService';
+import type { HomeScreenProps } from '../navigation/types';
+import { ScreenHeader } from '../components/ScreenHeader';
+import { StreakPill } from '../components/StreakPill';
+import { ProgressCard } from '../components/ProgressCard';
+import { HabitTile } from '../components/HabitTile';
+import { ActionSheet, type SheetAction } from '../components/ActionSheet';
+import { Button } from '../components/Button';
+import { Chip } from '../components/Chip';
+import { MilestoneCelebration } from '../components/MilestoneCelebration';
 
-const SWIPE_ACTION_WIDTH = 96;
+type CardStat = { streak: number; weekDone: number };
 
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const greetingKeyForHour = (h: number) => {
-  if (h < 12) return 'home.greeting.morning';
-  if (h < 19) return 'home.greeting.afternoon';
-  return 'home.greeting.evening';
+const isWeeklyHabit = (h: Habit) => h.weeklyTarget != null && h.weeklyTarget > 0;
+
+// Recordatorio a mostrar en el tile: el próximo de hoy después de ahora; si ya
+// pasaron todos, el más temprano.
+const tileReminder = (h: Habit, nowMin: number): string | null => {
+  if (h.reminders.length === 0) return null;
+  const sorted = [...h.reminders].sort((a, b) => a.hour * 60 + a.minute - (b.hour * 60 + b.minute));
+  const next = sorted.find((r) => r.hour * 60 + r.minute > nowMin) ?? sorted[0];
+  return formatTime(next.hour, next.minute);
 };
 
-type HabitCardProps = {
-  item: Habit;
-  streak: number;
-  weekDone: number;
-  setTodayStatus: (id: number, status: CheckStatus) => Promise<void>;
-  removeHabit: (id: number) => Promise<void>;
-  onMilestone: (data: { id: number; name: string; streak: number; color: string }) => void;
-  navigation: HomeScreenProps['navigation'];
+const nowMinutes = () => {
+  const d = new Date();
+  return d.getHours() * 60 + d.getMinutes();
 };
 
-const HabitCard = ({ item, streak, weekDone, setTodayStatus, removeHabit, onMilestone, navigation }: HabitCardProps) => {
-  const colors = useThemeColors();
-  const styles = React.useMemo(() => makeStyles(colors), [colors]);
-  const { t } = useTranslation();
-
-  const scale = useSharedValue(1);
-  const animatedCheckStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
-  }));
-
-  const isDark = useIsDark();
-  const habitColor = resolveHabitColor(item.color, isDark ? 'dark' : 'light');
-  // Tiñe la card con el color del hábito mezclándolo con la superficie,
-  // así el texto conserva contraste en claro y oscuro.
-  const cardBg = colors.surface;
-  const cardBorder = colors.hairline;
-  const todayStatus = item.todayStatus;
-  const isDone = todayStatus === 'done';
-  const isSkipped = todayStatus === 'skipped';
-  const isWeekly = item.weeklyTarget != null && item.weeklyTarget > 0;
-
-  // Serializa los toques: la dirección del toggle se lee de isDone al render
-  const busyRef = React.useRef(false);
-
-  const handleDone = async () => {
-    if (busyRef.current) return;
-    busyRef.current = true;
-    try {
-      scale.value = withSequence(
-        withTiming(0.82, { duration: 90 }),
-        withSpring(1, { damping: 8, stiffness: 220 }),
-      );
-      if (isDone) {
-        // Toggle: done → pending.
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-        await setTodayStatus(item.id, 'pending');
-      } else {
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        await setTodayStatus(item.id, 'done');
-        // Milestone solo para hábitos diarios (la racha semanal va en semanas).
-        if (!isWeekly) {
-          const doneDates = await habitService.getDoneDatesForHabit(item.id);
-          const newStreak = calculateStreak(doneDates);
-          if (isMilestone(newStreak)) {
-            onMilestone({ id: item.id, name: item.name, streak: newStreak, color: habitColor });
-          }
-        }
-      }
-    } finally {
-      busyRef.current = false;
-    }
-  };
-
-  const handleSkip = async () => {
-    if (busyRef.current) return;
-    busyRef.current = true;
-    try {
-      // Toggle: skipped ↔ pending.
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      await setTodayStatus(item.id, isSkipped ? 'pending' : 'skipped');
-    } finally {
-      busyRef.current = false;
-    }
-  };
-
-  const swipeableRef = React.useRef<SwipeableMethods>(null);
-
-  const confirmDelete = () => {
-    Alert.alert(
-      t('home.deleteConfirm.title'),
-      t('home.deleteConfirm.message', { name: item.name }),
-      [
-        {
-          text: t('common.cancel'),
-          style: 'cancel',
-          onPress: () => swipeableRef.current?.close(),
-        },
-        {
-          text: `${t('common.delete')} "${item.name}"`,
-          style: 'destructive',
-          onPress: () => removeHabit(item.id),
-        },
-      ],
-    );
-  };
-
-  const handleLongPress = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    confirmDelete();
-  };
-
-  const renderRightActions = (
-    _progress: SharedValue<number>,
-    drag: SharedValue<number>,
-  ) => (
-    <SwipeDeleteAction
-      drag={drag}
-      label={t('common.delete')}
-      styles={styles}
-      onPress={() => {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-        confirmDelete();
-      }}
-    />
-  );
-
-  return (
-    <ReanimatedSwipeable
-      ref={swipeableRef}
-      friction={2}
-      rightThreshold={40}
-      overshootRight={false}
-      renderRightActions={renderRightActions}
-      containerStyle={styles.swipeContainer}
-    >
-      <Pressable
-        style={({ pressed }) => [
-          styles.habitCard,
-          { backgroundColor: cardBg, borderColor: cardBorder },
-          pressed && styles.habitCardPressed,
-        ]}
-        onPress={() => navigation.navigate('HabitDetail', { habitId: item.id })}
-        onLongPress={handleLongPress}
-        delayLongPress={400}
-      >
-        <View style={[styles.colorBar, { backgroundColor: habitColor }]} />
-        <View style={styles.habitInfo}>
-          <Text style={styles.habitName}>{item.name}</Text>
-          {item.anchor && (
-            <View style={styles.anchorRow}>
-              <Link2 size={12} color={colors.textSecondary} />
-              <Text style={styles.anchorText}>
-                {t('home.anchor', { anchor: item.anchor })}
-              </Text>
-            </View>
-          )}
-          <View style={styles.detailsRow}>
-            <View style={styles.streakBadge}>
-              <Flame size={14} color={colors.streak} />
-              <Text style={styles.streakText}>{streak}</Text>
-            </View>
-            {item.reminders && item.reminders.length > 0 && (
-              <View style={styles.reminderBadge}>
-                <Bell size={12} color={colors.textPrimary} />
-                <Text style={styles.reminderText}>
-                  {item.reminders.length === 1
-                    ? `${String(item.reminders[0].hour).padStart(2, '0')}:${String(item.reminders[0].minute).padStart(2, '0')}`
-                    : `×${item.reminders.length}`}
-                </Text>
-              </View>
-            )}
-            {isWeekly && (
-              <View style={styles.weekBadge}>
-                <CalendarDays size={12} color={colors.textPrimary} />
-                <Text style={styles.weekText}>
-                  {t('home.weekProgress', {
-                    done: weekDone,
-                    target: item.weeklyTarget,
-                  })}
-                </Text>
-              </View>
-            )}
-          </View>
-        </View>
-
-        <View style={styles.stateButtons}>
-          <TouchableOpacity
-            style={[styles.stateBtn, isSkipped && styles.stateBtnSkipped]}
-            onPress={handleSkip}
-            activeOpacity={0.7}
-          >
-            <X
-              color={isSkipped ? colors.onInverse : colors.textSecondary}
-              size={20}
-              strokeWidth={3}
-            />
-          </TouchableOpacity>
-          <Animated.View style={animatedCheckStyle}>
-            <TouchableOpacity
-              style={[
-                styles.stateBtn,
-                isDone && { backgroundColor: habitColor },
-              ]}
-              onPress={handleDone}
-              activeOpacity={0.7}
-            >
-              <Check
-                color={isDone ? colors.onInverse : colors.textSecondary}
-                size={20}
-                strokeWidth={3}
-              />
-            </TouchableOpacity>
-          </Animated.View>
-        </View>
-      </Pressable>
-    </ReanimatedSwipeable>
-  );
-};
-
-// Acción roja revelada al deslizar la card hacia la izquierda.
-const SwipeDeleteAction = ({
-  drag,
-  onPress,
-  label,
-  styles,
-}: {
-  drag: SharedValue<number>;
-  onPress: () => void;
-  label: string;
-  styles: ReturnType<typeof makeStyles>;
-}) => {
-  const animStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: drag.value + SWIPE_ACTION_WIDTH }],
-  }));
-  return (
-    <Animated.View style={[styles.swipeActionContainer, animStyle]}>
-      <TouchableOpacity
-        style={styles.swipeAction}
-        onPress={onPress}
-        activeOpacity={0.85}
-      >
-        <Trash2 size={22} color={lightColors.onInverse} />
-        <Text style={styles.swipeActionText}>{label}</Text>
-      </TouchableOpacity>
-    </Animated.View>
-  );
-};
+// Retraso antes de recolocar los tiles tras un cambio de estado (P3).
+const REORDER_DELAY = 800;
 
 export default function HomeScreen({ navigation }: HomeScreenProps) {
   const colors = useThemeColors();
-  const styles = React.useMemo(() => makeStyles(colors), [colors]);
+  const scheme = useScheme();
   const { t, i18n } = useTranslation();
-  const { habits, fetchHabits, setTodayStatus, removeHabit } = useHabitStore();
+  const reduceMotion = useReducedMotion();
+  const { width, fontScale } = useWindowDimensions();
+  const largeText = fontScale >= 1.3;
+  const tileWidth = largeText ? undefined : Math.floor((width - layout.screenX * 2 - layout.gridGap) / 2);
 
-  // Stats por card en batch (1 query): racha (días o semanas) + progreso semanal.
-  const [cardStats, setCardStats] = React.useState<
-    Map<number, { streak: number; weekDone: number }>
-  >(new Map());
-  const [celebration, setCelebration] = React.useState<{
-    name: string;
-    streak: number;
-    color: string;
-  } | null>(null);
+  const { habits, hasLoaded, loadError, fetchHabits, setTodayStatus, removeHabit } = useHabitStore();
 
+  // ── Stats por hábito en batch (1 query): racha (días o semanas) + semana ──
+  const [cardStats, setCardStats] = React.useState<Map<number, CardStat>>(new Map());
   const fetchAllStreaks = React.useCallback(async () => {
     if (habits.length === 0) {
       setCardStats(new Map());
       return;
     }
-    const allDates = await habitService.getAllCheckInsByHabit();
-    const map = new Map<number, { streak: number; weekDone: number }>();
-    for (const habit of habits) {
-      const done = allDates.get(habit.id) ?? [];
-      const isWeekly = habit.weeklyTarget != null && habit.weeklyTarget > 0;
-      const streak = isWeekly
-        ? calculateWeeklyStreak(done, habit.weeklyTarget as number)
-        : calculateStreak(done);
-      map.set(habit.id, { streak, weekDone: doneThisWeek(done) });
+    try {
+      const allDates = await habitService.getAllCheckInsByHabit();
+      const map = new Map<number, CardStat>();
+      for (const habit of habits) {
+        const done = allDates.get(habit.id) ?? [];
+        const streak = isWeeklyHabit(habit)
+          ? calculateWeeklyStreak(done, habit.weeklyTarget as number)
+          : calculateStreak(done);
+        map.set(habit.id, { streak, weekDone: doneThisWeek(done) });
+      }
+      setCardStats(map);
+    } catch (error) {
+      console.error('Error loading streaks:', error);
     }
-    setCardStats(map);
   }, [habits]);
 
   React.useEffect(() => {
     fetchHabits();
   }, [fetchHabits]);
+
+  // Re-ejecuta cuando habits cambia (incluye después de un check-in)
+  React.useEffect(() => {
+    fetchAllStreaks();
+  }, [fetchAllStreaks]);
 
   // Al volver a la app en otro día, todayStatus/rachas de memoria quedan obsoletos
   const [today, setToday] = React.useState(localDateStr);
@@ -336,40 +121,82 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
     return () => sub.remove();
   }, [today, fetchHabits]);
 
-  // Re-ejecuta cuando habits cambia (incluye después de un check-in)
-  React.useEffect(() => {
-    fetchAllStreaks();
-  }, [fetchAllStreaks]);
-
-  // Saludo + fecha (re-formateamos si cambia el idioma)
-  const dateInfo = React.useMemo(() => {
+  // ── Cabecera: "SÁBADO · 21 NOV" (a11y: fecha completa sin abreviar) ──
+  const header = React.useMemo(() => {
     const now = new Date();
-    const greeting = t(greetingKeyForHour(now.getHours()));
-    const formatted = new Intl.DateTimeFormat(i18n.language, {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long',
-    }).format(now);
-    return { greeting, dateLabel: cap(formatted) };
-  }, [t, i18n.language, today]);
+    const lang = i18n.language;
+    const weekday = new Intl.DateTimeFormat(lang, { weekday: 'long' }).format(now);
+    const dayMonth = new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short' }).format(now);
+    const full = new Intl.DateTimeFormat(lang, { weekday: 'long', day: 'numeric', month: 'long' }).format(now);
+    return { overline: `${weekday} · ${dayMonth}`, a11y: full };
+    // `today` fuerza el recálculo al cambiar de día.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [i18n.language, today]);
 
-  // Orden: pendientes arriba (necesitan acción), luego saltados, luego hechos.
-  // Estable dentro de cada grupo.
-  const sortedHabits = React.useMemo(() => {
-    const rank = (h: Habit) => {
-      const isWeekly = h.weeklyTarget != null && h.weeklyTarget > 0;
-      if (isWeekly) {
-        const done = cardStats.get(h.id)?.weekDone ?? 0;
-        return done >= (h.weeklyTarget as number) ? 2 : 0;
-      }
-      return h.todayStatus === 'pending' ? 0 : h.todayStatus === 'skipped' ? 1 : 2;
-    };
-    return [...habits].sort((a, b) => rank(a) - rank(b));
+  // ── Racha de la píldora: la mayor racha actual entre hábitos DIARIOS ──
+  const pillStreak = React.useMemo(() => {
+    let max = 0;
+    for (const h of habits) {
+      if (isWeeklyHabit(h)) continue;
+      max = Math.max(max, cardStats.get(h.id)?.streak ?? 0);
+    }
+    return max;
   }, [habits, cardStats]);
 
-  const completedCount = habits.filter((h) => h.todayStatus === 'done').length;
+  // ── Progreso de hoy (C3): hechos hoy / total; saltado = no hecho ──
+  const doneCount = habits.filter((h) => h.todayStatus === 'done').length;
+  const nowMin = nowMinutes();
+  const nextReminder = React.useMemo(() => {
+    let best: number | null = null;
+    for (const h of habits) {
+      if (h.todayStatus !== 'pending') continue;
+      for (const r of h.reminders) {
+        const m = r.hour * 60 + r.minute;
+        if (m > nowMin && (best == null || m < best)) best = m;
+      }
+    }
+    return best == null ? null : formatTime(Math.floor(best / 60), best % 60);
+  }, [habits, nowMin]);
 
-  // Un hito se celebra una sola vez por hábito y día (desmarcar/remarcar no lo repite)
+  // ── Orden: pendientes, saltados y hechos (+ semanales con la meta cumplida).
+  // Estable dentro de cada grupo. Un semanal marcado hoy sigue su estado de hoy.
+  const sortedIds = React.useMemo(() => {
+    const rank = (h: Habit) => {
+      if (h.todayStatus === 'done') return 2;
+      if (h.todayStatus === 'skipped') return 1;
+      if (isWeeklyHabit(h)) {
+        const done = cardStats.get(h.id)?.weekDone ?? 0;
+        if (done >= (h.weeklyTarget as number)) return 2;
+      }
+      return 0;
+    };
+    return [...habits].sort((a, b) => rank(a) - rank(b)).map((h) => h.id);
+  }, [habits, cardStats]);
+
+  // El tile cambia en su sitio y se recoloca 800 ms después. Altas y bajas se
+  // aplican al momento.
+  const [displayIds, setDisplayIds] = React.useState<number[]>(sortedIds);
+  React.useEffect(() => {
+    const sameMembers =
+      displayIds.length === sortedIds.length && sortedIds.every((id) => displayIds.includes(id));
+    if (!sameMembers) {
+      setDisplayIds(sortedIds);
+      return;
+    }
+    if (sortedIds.every((id, i) => displayIds[i] === id)) return;
+    const timer = setTimeout(() => setDisplayIds(sortedIds), REORDER_DELAY);
+    return () => clearTimeout(timer);
+    // displayIds se lee solo para comparar.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sortedIds]);
+
+  const habitsById = React.useMemo(() => new Map(habits.map((h) => [h.id, h])), [habits]);
+  const orderedHabits = displayIds.map((id) => habitsById.get(id)).filter((h): h is Habit => !!h);
+
+  // ── Celebración: una sola vez por hábito y día ──
+  const [celebration, setCelebration] = React.useState<{ name: string; streak: number; color: string } | null>(
+    null,
+  );
   const celebratedRef = React.useRef(new Set<string>());
   const handleMilestone = (data: { id: number; name: string; streak: number; color: string }) => {
     const key = `${data.id}:${data.streak}:${localDateStr()}`;
@@ -378,81 +205,225 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
     setCelebration({ name: data.name, streak: data.streak, color: data.color });
   };
 
-  const renderItem: ListRenderItem<Habit> = ({ item }) => (
-    <HabitCard
-      item={item}
-      streak={cardStats.get(item.id)?.streak ?? 0}
-      weekDone={cardStats.get(item.id)?.weekDone ?? 0}
-      setTodayStatus={setTodayStatus}
-      removeHabit={removeHabit}
-      onMilestone={handleMilestone}
-      navigation={navigation}
-    />
-  );
+  // ── Cambios de estado (serializados por hábito contra toques rápidos) ──
+  const busyRef = React.useRef(new Set<number>());
+  const runExclusive = async (id: number, fn: () => Promise<void>) => {
+    if (busyRef.current.has(id)) return;
+    busyRef.current.add(id);
+    try {
+      await fn();
+    } finally {
+      busyRef.current.delete(id);
+    }
+  };
+
+  const announce = (h: Habit, status: CheckStatus) => {
+    AccessibilityInfo.announceForAccessibility(`${h.name}, ${t(`detail.status.${status}`)}`);
+  };
+
+  const toggleDone = (h: Habit) =>
+    runExclusive(h.id, async () => {
+      // La dirección se lee del store en el momento del toque.
+      const current = useHabitStore.getState().habits.find((x) => x.id === h.id);
+      if (!current) return;
+      if (current.todayStatus === 'done') {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        await setTodayStatus(h.id, 'pending');
+        announce(h, 'pending');
+        return;
+      }
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      await setTodayStatus(h.id, 'done');
+      announce(h, 'done');
+      // Hitos solo para hábitos diarios (la racha semanal va en semanas).
+      if (!isWeeklyHabit(h)) {
+        const doneDates = await habitService.getDoneDatesForHabit(h.id);
+        const newStreak = calculateStreak(doneDates);
+        if (isMilestone(newStreak)) {
+          handleMilestone({ id: h.id, name: h.name, streak: newStreak, color: resolveHabitColor(h.color, scheme) });
+        }
+      }
+    });
+
+  const toggleSkip = (h: Habit) =>
+    runExclusive(h.id, async () => {
+      const current = useHabitStore.getState().habits.find((x) => x.id === h.id);
+      if (!current) return;
+      const next: CheckStatus = current.todayStatus === 'skipped' ? 'pending' : 'skipped';
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      await setTodayStatus(h.id, next);
+      announce(h, next);
+    });
+
+  // ── Hoja de acciones (pulsación larga) ──
+  const [sheetHabitId, setSheetHabitId] = React.useState<number | null>(null);
+  const sheetHabit = sheetHabitId != null ? habitsById.get(sheetHabitId) : undefined;
+  const closeSheet = () => setSheetHabitId(null);
+
+  const openSheet = (h: Habit) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    setSheetHabitId(h.id);
+  };
+
+  const confirmDelete = (h: Habit) => {
+    Alert.alert(t('home.deleteConfirm.title'), t('home.deleteConfirm.message', { name: h.name }), [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: `${t('common.delete')} "${h.name}"`, style: 'destructive', onPress: () => removeHabit(h.id) },
+    ]);
+  };
+
+  const sheetActions: SheetAction[] = sheetHabit
+    ? [
+        sheetHabit.todayStatus === 'skipped'
+          ? {
+              key: 'unskip',
+              label: t('actions.unskip'),
+              Icon: Undo2,
+              onPress: () => {
+                closeSheet();
+                toggleSkip(sheetHabit);
+              },
+            }
+          : {
+              key: 'skip',
+              label: t('actions.skip'),
+              Icon: SkipForward,
+              onPress: () => {
+                closeSheet();
+                toggleSkip(sheetHabit);
+              },
+            },
+        {
+          key: 'edit',
+          label: t('actions.edit'),
+          Icon: Pencil,
+          onPress: () => {
+            closeSheet();
+            navigation.navigate('CreateHabit', { habitId: sheetHabit.id });
+          },
+        },
+        {
+          key: 'delete',
+          label: t('actions.delete'),
+          Icon: Trash2,
+          destructive: true,
+          onPress: () => {
+            closeSheet();
+            confirmDelete(sheetHabit);
+          },
+        },
+      ]
+    : [];
+
+  // ── Render ──
+  const showSkeleton = !hasLoaded && !loadError;
+  const showError = !hasLoaded && loadError;
+  const showEmpty = hasLoaded && habits.length === 0;
 
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <View style={styles.headerText}>
-          <Text style={styles.greeting}>{dateInfo.greeting}</Text>
-          <Text style={styles.dateLabel}>{dateInfo.dateLabel}</Text>
-          {habits.length > 0 && (
-            <View style={styles.progressBadge}>
-              <Check size={12} color={colors.textPrimary} strokeWidth={3} />
-              <Text style={styles.progressText}>
-                {t('home.progress', {
-                  completed: completedCount,
-                  total: habits.length,
-                })}
-              </Text>
-            </View>
-          )}
-        </View>
-        <TouchableOpacity
-          style={styles.addButton}
-          onPress={() => navigation.navigate('CreateHabit')}
-        >
-          <Plus color={colors.onInverse} size={24} />
-        </TouchableOpacity>
-      </View>
+    <View style={[styles.container, { backgroundColor: colors.bg }]}>
+      <ScrollView contentContainerStyle={{ paddingBottom: layout.contentBottomPad }}>
+        <ScreenHeader
+          overline={header.overline}
+          overlineA11y={header.a11y}
+          title={t('home.title')}
+          right={showEmpty ? undefined : <StreakPill streak={pillStreak} />}
+        />
 
-      <FlatList
-        data={sortedHabits}
-        keyExtractor={(item) => item.id.toString()}
-        contentContainerStyle={styles.listContent}
-        renderItem={renderItem}
-        ListEmptyComponent={
-          <View style={styles.emptyState}>
-            <View style={styles.emptyIconWrap}>
-              <Target size={56} color={colors.inverse} strokeWidth={1.5} />
-            </View>
-            <Text style={styles.emptyTitle}>{t('home.empty.title')}</Text>
-            <Text style={styles.emptySubtitle}>
+        {showSkeleton && <TodaySkeleton tileWidth={tileWidth} reduceMotion={reduceMotion} />}
+
+        {showError && (
+          <View style={[styles.errorCard, { backgroundColor: colors.surface, borderColor: colors.hairline }]}>
+            <CloudOff size={icon.size.l} color={colors.textSecondary} strokeWidth={icon.strokeWidth} />
+            <Text style={[textStyle('title'), styles.errorTitle, { color: colors.textPrimary }]}>
+              {t('home.error.title')}
+            </Text>
+            <Text style={[textStyle('bodySmall'), styles.errorBody, { color: colors.textSecondary }]}>
+              {t('home.error.body')}
+            </Text>
+            <Button variant="secondary" label={t('home.error.retry')} onPress={fetchHabits} style={styles.errorBtn} />
+          </View>
+        )}
+
+        {showEmpty && (
+          <View style={styles.empty}>
+            <Text style={[textStyle('overline'), { color: colors.textSecondary }]}>
+              {t('home.empty.overline').toUpperCase()}
+            </Text>
+            <Text
+              style={[textStyle('displayL'), styles.emptyTitle, { color: colors.textPrimary }]}
+              maxFontSizeMultiplier={type.displayL.maxScale}
+            >
+              {t('home.empty.title')}
+            </Text>
+            <Text style={[textStyle('body'), styles.emptySubtitle, { color: colors.textSecondary }]}>
               {t('home.empty.subtitle')}
             </Text>
-            <TouchableOpacity
-              style={styles.emptyCta}
+            <Text style={[textStyle('caption'), styles.ideasLabel, { color: colors.textSecondary }]}>
+              {t('home.empty.ideas')}
+            </Text>
+            <View style={styles.chips}>
+              {(['idea1', 'idea2', 'idea3'] as const).map((k) => (
+                <Chip
+                  key={k}
+                  label={t(`home.empty.${k}`)}
+                  onPress={() => navigation.navigate('CreateHabit', { presetName: t(`home.empty.${k}`) })}
+                />
+              ))}
+            </View>
+            <Button
+              label={t('home.empty.cta')}
               onPress={() => navigation.navigate('CreateHabit')}
-              activeOpacity={0.85}
-            >
-              <Plus size={18} color={colors.onInverse} strokeWidth={3} />
-              <Text style={styles.emptyCtaText}>{t('home.empty.cta')}</Text>
-            </TouchableOpacity>
+              style={styles.emptyCta}
+            />
           </View>
-        }
-        ListFooterComponent={
-          <View style={styles.footerWrap}>
-            {habits.length > 0 && (
-              <Text style={styles.hintText}>{t('home.hint')}</Text>
-            )}
-            <TouchableOpacity
-              onPress={() => navigation.navigate('Legal')}
-              activeOpacity={0.6}
-            >
-              <Text style={styles.aboutLink}>{t('home.legalLink')}</Text>
-            </TouchableOpacity>
-          </View>
-        }
+        )}
+
+        {hasLoaded && habits.length > 0 && (
+          <>
+            <View style={styles.progressWrap}>
+              <ProgressCard done={doneCount} total={habits.length} nextReminder={nextReminder} />
+            </View>
+            <View style={[styles.grid, largeText && styles.gridSingle]}>
+              {orderedHabits.map((h) => {
+                const stat = cardStats.get(h.id);
+                const weekly = isWeeklyHabit(h)
+                  ? { done: stat?.weekDone ?? 0, target: h.weeklyTarget as number }
+                  : undefined;
+                return (
+                  <Animated.View
+                    key={h.id}
+                    layout={reduceMotion ? undefined : LinearTransition.duration(220)}
+                    style={largeText ? styles.fullWidth : undefined}
+                  >
+                    <HabitTile
+                      width={tileWidth}
+                      horizontal={largeText}
+                      data={{
+                        name: h.name,
+                        color: h.color,
+                        status: h.todayStatus,
+                        streak: stat?.streak ?? 0,
+                        weekly,
+                        reminderTime: tileReminder(h, nowMin),
+                      }}
+                      onToggleDone={() => toggleDone(h)}
+                      onOpen={() => navigation.navigate('HabitDetail', { habitId: h.id })}
+                      onLongPress={() => openSheet(h)}
+                    />
+                  </Animated.View>
+                );
+              })}
+            </View>
+          </>
+        )}
+      </ScrollView>
+
+      <ActionSheet
+        visible={!!sheetHabit}
+        title={sheetHabit?.name ?? ''}
+        actions={sheetActions}
+        onClose={closeSheet}
       />
 
       {celebration && (
@@ -468,226 +439,62 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
   );
 }
 
-const makeStyles = (colors: ThemeColors) =>
-  StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.bg },
-    // El contenedor de ReanimatedSwipeable trae overflow:hidden y recorta la sombra
-    swipeContainer: { overflow: 'visible' },
-    header: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'flex-start',
-      paddingHorizontal: 22,
-      paddingTop: 64,
-      paddingBottom: 24,
-    },
-    headerText: { flex: 1 },
-    greeting: {
-      fontSize: 28,
-      fontWeight: '800',
-      color: colors.textPrimary,
-      letterSpacing: -0.5,
-    },
-    dateLabel: {
-      fontSize: 14,
-      color: colors.textSecondary,
-      marginTop: 3,
-      fontWeight: '500',
-    },
-    progressBadge: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      alignSelf: 'flex-start',
-      gap: 5,
-      backgroundColor: colors.track,
-      paddingHorizontal: 12,
-      paddingVertical: 6,
-      borderRadius: radius.pill,
-      marginTop: 12,
-    },
-    progressText: {
-      fontSize: 12,
-      fontWeight: '700',
-      color: colors.textPrimary,
-    },
-    addButton: {
-      backgroundColor: colors.inverse,
-      width: 48,
-      height: 48,
-      borderRadius: radius.lg,
-      justifyContent: 'center',
-      alignItems: 'center',
-      marginTop: 2,
-    },
-    listContent: { paddingHorizontal: 22, paddingTop: 4, paddingBottom: 110 },
-    habitCard: {
-      backgroundColor: colors.surface,
-      padding: 18,
-      borderRadius: radius.xl,
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      marginBottom: 14,
-      borderWidth: 1,
-      borderColor: colors.hairline,
+// Esqueleto de la primera lectura: tarjeta de 144 y 4 tiles con pulso 1 ↔ 0,6.
+function TodaySkeleton({ tileWidth, reduceMotion }: { tileWidth?: number; reduceMotion: boolean }) {
+  const colors = useThemeColors();
+  const opacity = useSharedValue(1);
+  React.useEffect(() => {
+    if (reduceMotion) return;
+    opacity.value = withRepeat(withTiming(0.6, { duration: 900 }), -1, true);
+  }, [reduceMotion, opacity]);
+  const pulse = useAnimatedStyle(() => ({ opacity: opacity.value }));
+  const block = { backgroundColor: colors.surface, borderColor: colors.hairline, borderWidth: 1 };
 
-    },
-    habitCardPressed: {
-      transform: [{ scale: 0.98 }],
-      opacity: 0.92,
-    },
-    swipeActionContainer: {
-      width: SWIPE_ACTION_WIDTH,
-      marginBottom: 14,
-    },
-    swipeAction: {
-      flex: 1,
-      backgroundColor: colors.danger,
-      borderTopRightRadius: radius.xl,
-      borderBottomRightRadius: radius.xl,
-      justifyContent: 'center',
-      alignItems: 'center',
-      gap: 4,
-    },
-    swipeActionText: {
-      color: colors.onInverse,
-      fontSize: 12,
-      fontWeight: '700',
-    },
-    colorBar: {
-      position: 'absolute',
-      left: 0,
-      top: 16,
-      bottom: 16,
-      width: 6,
-      borderRadius: 3,
-    },
-    habitInfo: { flex: 1, marginRight: 14 },
-    habitName: { fontSize: 18, fontWeight: '600', color: colors.textPrimary, letterSpacing: -0.2 },
-    anchorRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      marginTop: 3,
-    },
-    anchorText: {
-      fontSize: 13,
-      color: colors.textSecondary,
-      fontStyle: 'italic',
-      flexShrink: 1,
-    },
-    detailsRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      flexWrap: 'wrap',
-      gap: 8,
-      marginTop: 10,
-    },
-    streakBadge: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 3,
-      backgroundColor: colors.track,
-      paddingHorizontal: 8,
-      paddingVertical: 4,
-      borderRadius: radius.sm,
-    },
-    streakText: { fontSize: 12, fontWeight: 'bold', color: colors.streak },
-    reminderBadge: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      backgroundColor: colors.track,
-      paddingHorizontal: 8,
-      paddingVertical: 4,
-      borderRadius: radius.sm,
-    },
-    reminderText: { fontSize: 12, fontWeight: '600', color: colors.textPrimary },
-    weekBadge: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      backgroundColor: colors.track,
-      paddingHorizontal: 8,
-      paddingVertical: 4,
-      borderRadius: radius.sm,
-    },
-    weekText: { fontSize: 12, fontWeight: '700', color: colors.textPrimary },
-    stateButtons: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-    },
-    stateBtn: {
-      backgroundColor: colors.hairline,
-      width: 42,
-      height: 42,
-      borderRadius: radius.md,
-      justifyContent: 'center',
-      alignItems: 'center',
-    },
-    stateBtnSkipped: {
-      backgroundColor: colors.danger,
-    },
-    emptyState: {
-      alignItems: 'center',
-      paddingTop: 56,
-      paddingHorizontal: 24,
-    },
-    emptyIconWrap: {
-      width: 104,
-      height: 104,
-      borderRadius: 52,
-      backgroundColor: colors.track,
-      justifyContent: 'center',
-      alignItems: 'center',
-      marginBottom: 24,
-    },
-    emptyTitle: {
-      fontSize: 24,
-      fontWeight: '800',
-      color: colors.textPrimary,
-      marginBottom: 10,
-      textAlign: 'center',
-      letterSpacing: -0.4,
-    },
-    emptySubtitle: {
-      fontSize: 15,
-      color: colors.textSecondary,
-      textAlign: 'center',
-      lineHeight: 22,
-      marginBottom: 28,
-      maxWidth: 280,
-    },
-    emptyCta: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-      backgroundColor: colors.inverse,
-      paddingVertical: 16,
-      paddingHorizontal: 28,
-      borderRadius: radius.pill,
-    },
-    emptyCtaText: {
-      color: colors.onInverse,
-      fontSize: 16,
-      fontWeight: '700',
-    },
-    hintText: {
-      textAlign: 'center',
-      marginTop: 18,
-      color: colors.textSecondary,
-      fontSize: 13,
-      fontStyle: 'italic',
-    },
-    footerWrap: {
-      alignItems: 'center',
-      gap: 10,
-    },
-    aboutLink: {
-      marginTop: 8,
-      fontSize: 12,
-      color: colors.textSecondary,
-      textDecorationLine: 'underline',
-    },
-  });
+  return (
+    <Animated.View style={pulse} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <View style={styles.progressWrap}>
+        <View style={[block, styles.skeletonCard]} />
+      </View>
+      <View style={[styles.grid, tileWidth == null && styles.gridSingle]}>
+        {[0, 1, 2, 3].map((i) => (
+          <View
+            key={i}
+            style={[block, styles.skeletonTile, tileWidth != null ? { width: tileWidth } : styles.fullWidth]}
+          />
+        ))}
+      </View>
+    </Animated.View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+  progressWrap: { paddingHorizontal: layout.screenX, marginTop: 22 },
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: layout.gridGap,
+    paddingHorizontal: layout.screenX,
+    marginTop: layout.sectionGap,
+  },
+  gridSingle: { flexDirection: 'column', flexWrap: 'nowrap' },
+  fullWidth: { alignSelf: 'stretch' },
+  skeletonCard: { height: 144, borderRadius: radius.xxl },
+  skeletonTile: { minHeight: 140, borderRadius: radius.xl },
+  errorCard: {
+    marginHorizontal: layout.screenX,
+    marginTop: 22,
+    padding: 20,
+    borderRadius: radius.xxl,
+    borderWidth: 1,
+  },
+  errorTitle: { marginTop: 12 },
+  errorBody: { marginTop: 6 },
+  errorBtn: { marginTop: 16, alignSelf: 'flex-start' },
+  empty: { paddingHorizontal: layout.screenX, marginTop: 40 },
+  emptyTitle: { marginTop: 8 },
+  emptySubtitle: { marginTop: 10 },
+  ideasLabel: { marginTop: 24 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
+  emptyCta: { marginTop: 24, alignSelf: 'stretch' },
+});

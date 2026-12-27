@@ -13,25 +13,67 @@ export const es = {
   },
 
   progress: {
+    legalLink: "Privacidad · Términos",
     title: "Progreso",
     overline: "últimos 30 días",
   },
 
+  actions: {
+    skip: "Marcar como saltado",
+    unskip: 'Quitar "saltado"',
+    edit: "Editar",
+    delete: "Eliminar",
+  },
+
+  a11y: {
+    back: "Volver",
+    more: "Más opciones",
+    markDone: "Marcar {{name}} como hecho",
+    tile_one: "{{name}}, {{status}}, racha de {{count}} día",
+    tile_other: "{{name}}, {{status}}, racha de {{count}} días",
+    tileHint: "Abre el detalle. Mantén pulsado para más opciones.",
+    moreOptions: "Más opciones",
+  },
+
   home: {
-    greeting: {
-      morning: "Buenos días",
-      afternoon: "Buenas tardes",
-      evening: "Buenas noches",
+    title: "Hoy",
+    streakPillA11y_one: "Racha más larga activa: {{count}} día",
+    streakPillA11y_other: "Racha más larga activa: {{count}} días",
+    progressCard: {
+      none: "Empieza por uno.",
+      noneBody_one: "Tienes {{count}} hábito para hoy.",
+      noneBody_other: "Tienes {{count}} hábitos para hoy.",
+      started: "Ya has empezado.",
+      onTrack: "Vas por buen camino.",
+      left_one: "Te queda {{count}}.",
+      left_other: "Te quedan {{count}}.",
+      nextReminder: "El próximo recordatorio es a las {{time}}.",
+      done: "Día completo.",
+      doneBody: "Mañana, más.",
+      a11y: "{{done}} de {{total}} hábitos hechos hoy.",
     },
-    progress: "Hoy: {{completed}} de {{total}}",
-    weekProgress: "{{done}}/{{target}} sem",
-    anchor: "Después de {{anchor}}",
-    hint: "💡 Toca para ver detalle · mantén presionado para eliminar",
-    legalLink: "Privacidad · Términos",
+    tile: {
+      days_one: "{{count}} día",
+      days_other: "{{count}} días",
+      week: "{{done}}/{{target}} esta semana",
+      skipped: "saltado",
+      skippedKeeps: "la racha de {{count}} se mantiene",
+      skippedToday: "saltado hoy",
+    },
     empty: {
-      title: "Empieza tu primer hábito",
-      subtitle: "Pequeñas acciones diarias se convierten en quien eres.",
-      cta: "Crear hábito",
+      overline: "tu primer hábito",
+      title: "Empieza por uno pequeño.",
+      subtitle: "Algo que puedas hacer en dos minutos. Lo demás vendrá solo.",
+      ideas: "Ideas para empezar",
+      idea1: "Beber un vaso de agua",
+      idea2: "Leer una página",
+      idea3: "Caminar 10 minutos",
+      cta: "Crear mi primer hábito",
+    },
+    error: {
+      title: "No se pudieron cargar tus hábitos",
+      body: "Tus datos siguen en el teléfono. Inténtalo otra vez.",
+      retry: "Reintentar",
     },
     deleteConfirm: {
       title: "Eliminar hábito",
@@ -93,6 +135,11 @@ export const es = {
   },
 
   detail: {
+    status: {
+      pending: "Pendiente",
+      done: "Hecho",
+      skipped: "Saltado",
+    },
     streak_one: "día seguido",
     streak_other: "días seguidos",
     streakWeeks_one: "semana seguida",
