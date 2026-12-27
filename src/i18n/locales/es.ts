@@ -6,6 +6,17 @@ export const es = {
     optional: "opcional",
   },
 
+  tabs: {
+    today: "Hoy",
+    progress: "Progreso",
+    newHabit: "Nuevo hábito",
+  },
+
+  progress: {
+    title: "Progreso",
+    overline: "últimos 30 días",
+  },
+
   home: {
     greeting: {
       morning: "Buenos días",

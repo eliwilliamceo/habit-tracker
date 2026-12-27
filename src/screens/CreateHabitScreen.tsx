@@ -18,8 +18,8 @@ import { ThemeColors } from "../theme/colors";
 import { useThemeColors } from "../theme/useTheme";
 import { formatTime as fmtTime } from "../utils/time";
 import { CreateHabitScreenProps } from "../navigation/types";
-import { radius, glow } from "../theme/tokens";
-import { HABIT_COLORS, DEFAULT_HABIT_COLOR, resolveHabitColor } from "../theme/habitColors";
+import { radius } from "../theme/tokens";
+import { HABIT_PALETTE, DEFAULT_HABIT_COLOR, normalizeHabitColor } from "../theme/habitColors";
 
 type ReminderPreset = {
   key: "morning" | "noon" | "evening" | "night";
@@ -65,7 +65,7 @@ export default function CreateHabitScreen({ route, navigation }: CreateHabitScre
     return {
       name: editingHabit.name,
       anchor: editingHabit.anchor ?? "",
-      color: resolveHabitColor(editingHabit.color),
+      color: normalizeHabitColor(editingHabit.color),
       weeklyTarget: editingHabit.weeklyTarget ?? null,
       reminders: editingHabit.reminders.map((r) => ({
         hour: r.hour,
@@ -248,7 +248,7 @@ export default function CreateHabitScreen({ route, navigation }: CreateHabitScre
             <Text style={styles.sectionLabel}>{t("create.color.label")}</Text>
           </View>
           <View style={styles.swatchRow}>
-            {HABIT_COLORS.map((c) => {
+            {HABIT_PALETTE.map((p) => p.light).map((c) => {
               const selected = c === color;
               return (
                 <TouchableOpacity
@@ -264,7 +264,7 @@ export default function CreateHabitScreen({ route, navigation }: CreateHabitScre
                   }}
                   activeOpacity={0.8}
                 >
-                  {selected && <Check size={18} color="white" strokeWidth={3} />}
+                  {selected && <Check size={18} color={colors.onInverse} strokeWidth={3} />}
                 </TouchableOpacity>
               );
             })}
@@ -388,7 +388,7 @@ export default function CreateHabitScreen({ route, navigation }: CreateHabitScre
                   onPress={() => togglePreset(preset)}
                 >
                   {active && (
-                    <Check size={12} color="white" strokeWidth={3} />
+                    <Check size={12} color={colors.onInverse} strokeWidth={3} />
                   )}
                   <Text
                     style={[styles.chipText, active && styles.chipTextActive]}
@@ -408,7 +408,7 @@ export default function CreateHabitScreen({ route, navigation }: CreateHabitScre
                 <Text style={[styles.chipText, styles.chipTextActive]}>
                   {fmtTime(r.hour, r.minute)}
                 </Text>
-                <X size={12} color="white" strokeWidth={3} />
+                <X size={12} color={colors.onInverse} strokeWidth={3} />
               </TouchableOpacity>
             ))}
           </View>
@@ -443,7 +443,7 @@ export default function CreateHabitScreen({ route, navigation }: CreateHabitScre
               disabled={!canAddCustom}
               activeOpacity={0.7}
             >
-              <Plus size={16} color="white" strokeWidth={3} />
+              <Plus size={16} color={colors.onInverse} strokeWidth={3} />
               <Text style={styles.addBtnText}>{t("create.reminder.add")}</Text>
             </TouchableOpacity>
           </View>
@@ -465,7 +465,7 @@ export default function CreateHabitScreen({ route, navigation }: CreateHabitScre
           <Text style={styles.saveText}>
             {t(isEditing ? "create.saveEdit" : "create.saveNew")}
           </Text>
-          <Check color="white" size={20} />
+          <Check color={colors.onInverse} size={20} />
         </TouchableOpacity>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -474,12 +474,12 @@ export default function CreateHabitScreen({ route, navigation }: CreateHabitScre
 
 const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.background },
+    container: { flex: 1, backgroundColor: colors.bg },
     inner: { padding: 24, paddingTop: 64, paddingBottom: 48 },
     title: {
       fontSize: 32,
       fontWeight: "800",
-      color: colors.textMain,
+      color: colors.textPrimary,
       marginBottom: 30,
       letterSpacing: -0.6,
     },
@@ -488,9 +488,9 @@ const makeStyles = (colors: ThemeColors) =>
       padding: 18,
       borderRadius: radius.lg,
       fontSize: 18,
-      color: colors.textMain,
+      color: colors.textPrimary,
       borderWidth: 1,
-      borderColor: colors.border,
+      borderColor: colors.hairline,
       marginBottom: 24,
     },
     nameCounter: {
@@ -502,7 +502,7 @@ const makeStyles = (colors: ThemeColors) =>
       marginRight: 4,
     },
     nameCounterLimit: {
-      color: colors.error,
+      color: colors.danger,
       fontWeight: "700",
     },
     section: { marginBottom: 28 },
@@ -543,7 +543,7 @@ const makeStyles = (colors: ThemeColors) =>
     },
     swatchSelected: {
       borderWidth: 3,
-      borderColor: colors.textMain,
+      borderColor: colors.textPrimary,
     },
     freqToggle: {
       flexDirection: "row",
@@ -554,20 +554,20 @@ const makeStyles = (colors: ThemeColors) =>
       paddingVertical: 12,
       borderRadius: radius.md,
       borderWidth: 1,
-      borderColor: colors.border,
+      borderColor: colors.hairline,
       backgroundColor: colors.surface,
       alignItems: "center",
     },
     freqOptionActive: {
-      backgroundColor: colors.primary,
-      borderColor: colors.primary,
+      backgroundColor: colors.inverse,
+      borderColor: colors.inverse,
     },
     freqOptionText: {
       fontSize: 15,
       fontWeight: "600",
       color: colors.textSecondary,
     },
-    freqOptionTextActive: { color: "white" },
+    freqOptionTextActive: { color: colors.onInverse },
     freqCounts: {
       flexDirection: "row",
       gap: 8,
@@ -578,17 +578,17 @@ const makeStyles = (colors: ThemeColors) =>
       aspectRatio: 1,
       borderRadius: radius.md,
       borderWidth: 1,
-      borderColor: colors.border,
+      borderColor: colors.hairline,
       backgroundColor: colors.surface,
       alignItems: "center",
       justifyContent: "center",
     },
     freqCountActive: {
-      backgroundColor: colors.primary,
-      borderColor: colors.primary,
+      backgroundColor: colors.inverse,
+      borderColor: colors.inverse,
     },
-    freqCountText: { fontSize: 17, fontWeight: "700", color: colors.textMain },
-    freqCountTextActive: { color: "white" },
+    freqCountText: { fontSize: 17, fontWeight: "700", color: colors.textPrimary },
+    freqCountTextActive: { color: colors.onInverse },
     freqHelp: {
       fontSize: 13,
       color: colors.textSecondary,
@@ -601,7 +601,7 @@ const makeStyles = (colors: ThemeColors) =>
       backgroundColor: colors.surface,
       borderRadius: radius.md,
       borderWidth: 1,
-      borderColor: colors.border,
+      borderColor: colors.hairline,
       paddingHorizontal: 14,
       paddingVertical: 4,
     },
@@ -615,7 +615,7 @@ const makeStyles = (colors: ThemeColors) =>
       flex: 1,
       paddingVertical: 12,
       fontSize: 16,
-      color: colors.textMain,
+      color: colors.textPrimary,
     },
     chips: {
       flexDirection: "row",
@@ -631,14 +631,14 @@ const makeStyles = (colors: ThemeColors) =>
       borderRadius: radius.pill,
       backgroundColor: colors.surface,
       borderWidth: 1,
-      borderColor: colors.border,
+      borderColor: colors.hairline,
     },
     chipActive: {
-      backgroundColor: colors.primary,
-      borderColor: colors.primary,
+      backgroundColor: colors.inverse,
+      borderColor: colors.inverse,
     },
     chipText: { color: colors.textSecondary, fontWeight: "600", fontSize: 14 },
-    chipTextActive: { color: "white" },
+    chipTextActive: { color: colors.onInverse },
     customTimeRow: {
       flexDirection: "row",
       alignItems: "center",
@@ -652,21 +652,21 @@ const makeStyles = (colors: ThemeColors) =>
       borderRadius: radius.md,
       backgroundColor: colors.surface,
       borderWidth: 1,
-      borderColor: colors.border,
+      borderColor: colors.hairline,
       fontSize: 18,
       fontWeight: "600",
-      color: colors.textMain,
+      color: colors.textPrimary,
       textAlign: "center",
     },
     timeInputError: {
-      borderColor: colors.error,
+      borderColor: colors.danger,
     },
-    timeColon: { fontSize: 22, fontWeight: "700", color: colors.textMain },
+    timeColon: { fontSize: 22, fontWeight: "700", color: colors.textPrimary },
     addBtn: {
       flexDirection: "row",
       alignItems: "center",
       gap: 4,
-      backgroundColor: colors.primary,
+      backgroundColor: colors.inverse,
       paddingVertical: 10,
       paddingHorizontal: 14,
       borderRadius: radius.md,
@@ -676,7 +676,7 @@ const makeStyles = (colors: ThemeColors) =>
       opacity: 0.4,
     },
     addBtnText: {
-      color: "white",
+      color: colors.onInverse,
       fontSize: 14,
       fontWeight: "700",
     },
@@ -687,7 +687,7 @@ const makeStyles = (colors: ThemeColors) =>
       marginLeft: 2,
     },
     saveButton: {
-      backgroundColor: colors.primary,
+      backgroundColor: colors.inverse,
       padding: 18,
       borderRadius: radius.pill,
       flexDirection: "row",
@@ -695,10 +695,9 @@ const makeStyles = (colors: ThemeColors) =>
       alignItems: "center",
       gap: 10,
       marginTop: 16,
-      ...glow(colors.primary),
     },
     saveButtonDisabled: {
       opacity: 0.45,
     },
-    saveText: { color: "white", fontSize: 18, fontWeight: "700" },
+    saveText: { color: colors.onInverse, fontSize: 18, fontWeight: "700" },
   });

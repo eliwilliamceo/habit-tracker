@@ -12,17 +12,23 @@ import {
   Theme,
 } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { useFonts } from 'expo-font';
 import HomeScreen from './src/screens/HomeScreen';
 import CreateHabitScreen from './src/screens/CreateHabitScreen';
 import HabitDetailScreen from './src/screens/HabitDetailScreen';
 import LegalScreen from './src/screens/LegalScreen';
+import ProgressScreen from './src/screens/ProgressScreen';
+import { TabBar } from './src/components/TabBar';
+import { fontAssets, applyFontFallback } from './src/theme/typography';
 import { habitService } from './src/services/habitService';
 import { notificationService } from './src/services/notificationService';
 import { settingsService, SETTING_KEYS } from './src/services/settingsService';
 import { useThemeColors, useIsDark } from './src/theme/useTheme';
 import { SplashOverlay } from './src/components/SplashOverlay';
 import { OnboardingOverlay } from './src/components/OnboardingOverlay';
-import { RootStackParamList } from './src/navigation/types';
+import { RootStackParamList, TabParamList } from './src/navigation/types';
 
 // Sentry: solo se inicializa si hay DSN en env (.env: EXPO_PUBLIC_SENTRY_DSN=...).
 // Sin DSN, todo el código de Sentry es no-op — cero overhead en dev.
@@ -45,6 +51,26 @@ if (SENTRY_DSN) {
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 const Stack = createStackNavigator<RootStackParamList>();
+const Tab = createBottomTabNavigator<TabParamList>();
+
+// Pestañas Hoy · Progreso con la TabBar flotante (C6). Cada pantalla dibuja
+// su propia cabecera y añade layout.contentBottomPad para no quedar debajo.
+function Tabs() {
+  const colors = useThemeColors();
+  return (
+    <Tab.Navigator
+      tabBar={(props) => <TabBar {...props} />}
+      screenOptions={{
+        headerShown: false,
+        tabBarHideOnKeyboard: true,
+        sceneStyle: { backgroundColor: colors.bg },
+      }}
+    >
+      <Tab.Screen name="Today" component={HomeScreen} />
+      <Tab.Screen name="Progress" component={ProgressScreen} />
+    </Tab.Navigator>
+  );
+}
 
 // DEV ONLY: fuerza el onboarding en cada arranque para previsualizar su diseño.
 // Gateado por __DEV__ → en producción SIEMPRE respeta el flag "ya visto".
@@ -74,6 +100,14 @@ function App() {
   // apaga al descartar; así un overlay ya cerrado nunca queda montado invisible
   // capturando toques. FORCE_ONBOARDING solo afecta la decisión inicial.
   const [showOnboarding, setShowOnboarding] = React.useState(false);
+  // Fraunces + Inter. Si fallan, se usan las del sistema y la app no se bloquea.
+  const [fontsLoaded, fontError] = useFonts(fontAssets);
+  const fontsReady = fontsLoaded || !!fontError;
+  const fallbackApplied = React.useRef(false);
+  if (fontError && !fallbackApplied.current) {
+    fallbackApplied.current = true;
+    applyFontFallback();
+  }
 
   React.useEffect(() => {
     rescheduleReminders();
@@ -83,10 +117,14 @@ function App() {
         if (!seen || (__DEV__ && FORCE_ONBOARDING)) setShowOnboarding(true);
       })
       .catch(() => {}); // ante error, no mostramos onboarding (no bloqueamos)
-    // Una vez React montó el árbol, el splash JS ya está visible:
+  }, []);
+
+  React.useEffect(() => {
+    if (!fontsReady) return;
+    // Con las fuentes listas, el splash JS ya está montado:
     // ocultamos el splash nativo para evitar el flash entre ambos.
     SplashScreen.hideAsync().catch(() => {});
-  }, []);
+  }, [fontsReady]);
 
   const handleOnboardingFinish = React.useCallback(() => {
     settingsService.setBoolean(SETTING_KEYS.onboardingSeen, true).catch(() => {});
@@ -115,38 +153,47 @@ function App() {
     ...(isDark ? DarkTheme : DefaultTheme),
     colors: {
       ...(isDark ? DarkTheme.colors : DefaultTheme.colors),
-      primary: colors.primary,
-      background: colors.background,
+      primary: colors.textPrimary,
+      background: colors.bg,
       card: colors.surface,
-      text: colors.textMain,
-      border: colors.border,
-      notification: colors.accent,
+      text: colors.textPrimary,
+      border: colors.hairline,
+      notification: colors.streak,
     },
   };
 
+  // El splash nativo sigue visible mientras cargan las fuentes.
+  if (!fontsReady) return null;
+
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
-      <StatusBar style={isDark ? 'light' : 'dark'} />
-      <NavigationContainer theme={navTheme}>
-        <Stack.Navigator
-          screenOptions={{
-            headerShown: false,
-            cardStyle: { backgroundColor: colors.background },
-          }}
-        >
-          <Stack.Screen name="Home" component={HomeScreen} />
-          <Stack.Screen name="CreateHabit" component={CreateHabitScreen} />
-          <Stack.Screen name="HabitDetail" component={HabitDetailScreen} />
-          <Stack.Screen name="Legal" component={LegalScreen} />
-        </Stack.Navigator>
-      </NavigationContainer>
-      {!splashDone && (
-        <SplashOverlay onFinish={() => setSplashDone(true)} />
-      )}
-      {splashDone && showOnboarding && (
-        <OnboardingOverlay onFinish={handleOnboardingFinish} />
-      )}
-    </GestureHandlerRootView>
+    <SafeAreaProvider>
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <StatusBar style="auto" />
+        <NavigationContainer theme={navTheme}>
+          <Stack.Navigator
+            screenOptions={{
+              headerShown: false,
+              cardStyle: { backgroundColor: colors.bg },
+            }}
+          >
+            <Stack.Screen name="Tabs" component={Tabs} />
+            <Stack.Screen
+              name="CreateHabit"
+              component={CreateHabitScreen}
+              options={{ presentation: 'modal' }}
+            />
+            <Stack.Screen name="HabitDetail" component={HabitDetailScreen} />
+            <Stack.Screen name="Legal" component={LegalScreen} />
+          </Stack.Navigator>
+        </NavigationContainer>
+        {!splashDone && (
+          <SplashOverlay onFinish={() => setSplashDone(true)} />
+        )}
+        {splashDone && showOnboarding && (
+          <OnboardingOverlay onFinish={handleOnboardingFinish} />
+        )}
+      </GestureHandlerRootView>
+    </SafeAreaProvider>
   );
 }
 

@@ -217,7 +217,7 @@ export default function LegalScreen({ navigation }: LegalScreenProps) {
           style={styles.backBtn}
           onPress={() => navigation.goBack()}
         >
-          <ArrowLeft size={24} color={colors.textMain} />
+          <ArrowLeft size={24} color={colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.title}>{t("legal.title")}</Text>
       </View>
@@ -268,7 +268,7 @@ const SectionGroup = ({
 
 const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.background },
+    container: { flex: 1, backgroundColor: colors.bg },
     content: { padding: 20, paddingTop: 60, paddingBottom: 60 },
 
     header: {
@@ -283,7 +283,7 @@ const makeStyles = (colors: ThemeColors) =>
       borderRadius: radius.md,
       backgroundColor: colors.surface,
       borderWidth: 1,
-      borderColor: colors.border,
+      borderColor: colors.hairline,
       justifyContent: "center",
       alignItems: "center",
     },
@@ -291,7 +291,7 @@ const makeStyles = (colors: ThemeColors) =>
       flex: 1,
       fontSize: 24,
       fontWeight: "800",
-      color: colors.textMain,
+      color: colors.textPrimary,
       letterSpacing: -0.4,
     },
 
@@ -304,11 +304,11 @@ const makeStyles = (colors: ThemeColors) =>
     disclaimer: {
       fontSize: 13,
       color: colors.textSecondary,
-      backgroundColor: colors.surfaceAlt,
+      backgroundColor: colors.track,
       padding: 14,
       borderRadius: radius.lg,
       borderWidth: 1,
-      borderColor: colors.border,
+      borderColor: colors.hairline,
       marginBottom: 28,
       lineHeight: 19,
     },
@@ -319,7 +319,7 @@ const makeStyles = (colors: ThemeColors) =>
     sectionTitle: {
       fontSize: 20,
       fontWeight: "800",
-      color: colors.textMain,
+      color: colors.textPrimary,
       marginBottom: 14,
       letterSpacing: -0.3,
     },
@@ -329,7 +329,7 @@ const makeStyles = (colors: ThemeColors) =>
     subsectionTitle: {
       fontSize: 15,
       fontWeight: "700",
-      color: colors.textMain,
+      color: colors.textPrimary,
       marginBottom: 6,
     },
     body: {

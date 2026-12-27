@@ -20,7 +20,7 @@ import {
 } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { ThemeColors } from "../theme/colors";
-import { useThemeColors } from "../theme/useTheme";
+import { useThemeColors, useIsDark } from "../theme/useTheme";
 import { habitService } from "../services/habitService";
 import { useHabitStore } from "../store/useHabitStore";
 import {
@@ -30,12 +30,13 @@ import {
 } from "../utils/habitStats";
 import { formatTime } from "../utils/time";
 import { HabitDetailScreenProps } from "../navigation/types";
-import { radius, shadow } from "../theme/tokens";
-import { resolveHabitColor, mixHex } from "../theme/habitColors";
+import { radius } from "../theme/tokens";
+import { resolveHabitColor } from "../theme/habitColors";
 import { getNextMilestone, getReachedMilestone } from "../utils/milestones";
 
 export default function HabitDetailScreen({ route, navigation }: HabitDetailScreenProps) {
   const colors = useThemeColors();
+  const isDark = useIsDark();
   const styles = React.useMemo(() => makeStyles(colors), [colors]);
   const { t } = useTranslation();
   const weekLabels = t("detail.weekDays", { returnObjects: true }) as string[];
@@ -68,8 +69,8 @@ export default function HabitDetailScreen({ route, navigation }: HabitDetailScre
     return <View style={styles.container} />;
   }
 
-  const habitColor = resolveHabitColor(habit.color);
-  const skippedColor = mixHex(colors.surface, colors.error, 0.4);
+  const habitColor = resolveHabitColor(habit.color, isDark ? "dark" : "light");
+  const skippedColor = colors.skipped;
   const nextMilestone = getNextMilestone(stats.currentStreak);
   const reachedMilestone = getReachedMilestone(stats.currentStreak);
   const milestonePct =
@@ -90,7 +91,7 @@ export default function HabitDetailScreen({ route, navigation }: HabitDetailScre
           style={styles.iconBtn}
           onPress={() => navigation.goBack()}
         >
-          <ArrowLeft size={24} color={colors.textMain} />
+          <ArrowLeft size={24} color={colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.title} numberOfLines={2}>
           {habit.name}
@@ -101,7 +102,7 @@ export default function HabitDetailScreen({ route, navigation }: HabitDetailScre
             navigation.navigate("CreateHabit", { habitId: habit.id })
           }
         >
-          <Pencil size={20} color={colors.textMain} />
+          <Pencil size={20} color={colors.textPrimary} />
         </TouchableOpacity>
       </View>
 
@@ -134,7 +135,7 @@ export default function HabitDetailScreen({ route, navigation }: HabitDetailScre
       <View style={styles.statsRow}>
         <StatCard
           styles={styles}
-          icon={<Trophy size={18} color={colors.warning} />}
+          icon={<Trophy size={18} color={colors.streak} />}
           value={stats.bestStreak.toString()}
           label={t("detail.bestStreak")}
           unit={t(isWeekly ? "detail.bestStreakWeeksUnit" : "detail.bestStreakUnit", {
@@ -150,7 +151,7 @@ export default function HabitDetailScreen({ route, navigation }: HabitDetailScre
         />
         <StatCard
           styles={styles}
-          icon={<Percent size={18} color={colors.primary} />}
+          icon={<Percent size={18} color={colors.inverse} />}
           value={Math.round(stats.last30DaysRate * 100).toString()}
           label={t("detail.last30Days")}
           unit="%"
@@ -176,7 +177,7 @@ export default function HabitDetailScreen({ route, navigation }: HabitDetailScre
                   styles={styles}
                   color={habitColor}
                   skippedColor={skippedColor}
-                  todayRingOnDone={colors.textMain}
+                  todayRingOnDone={colors.textPrimary}
                 />
               ))}
             </View>
@@ -206,7 +207,7 @@ export default function HabitDetailScreen({ route, navigation }: HabitDetailScre
         )}
         {reminders.length === 1 && (
           <View style={styles.infoRow}>
-            <Bell size={16} color={colors.primary} />
+            <Bell size={16} color={colors.inverse} />
             <Text style={styles.infoText}>
               {t("detail.configReminder", {
                 time: formatTime(reminders[0].hour, reminders[0].minute),
@@ -217,7 +218,7 @@ export default function HabitDetailScreen({ route, navigation }: HabitDetailScre
         {reminders.length > 1 && (
           <View>
             <View style={styles.infoRow}>
-              <Bell size={16} color={colors.primary} />
+              <Bell size={16} color={colors.inverse} />
               <Text style={styles.infoText}>
                 {t("detail.configRemindersMultiple")}
               </Text>
@@ -289,7 +290,7 @@ const HeatmapCellView = ({
 
 const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.background },
+    container: { flex: 1, backgroundColor: colors.bg },
     content: { padding: 22, paddingTop: 64, paddingBottom: 48 },
 
     header: {
@@ -304,7 +305,7 @@ const makeStyles = (colors: ThemeColors) =>
       borderRadius: radius.md,
       backgroundColor: colors.surface,
       borderWidth: 1,
-      borderColor: colors.border,
+      borderColor: colors.hairline,
       justifyContent: "center",
       alignItems: "center",
     },
@@ -312,7 +313,7 @@ const makeStyles = (colors: ThemeColors) =>
       flex: 1,
       fontSize: 24,
       fontWeight: "800",
-      color: colors.textMain,
+      color: colors.textPrimary,
       letterSpacing: -0.4,
     },
 
@@ -322,9 +323,9 @@ const makeStyles = (colors: ThemeColors) =>
       paddingVertical: 32,
       alignItems: "center",
       borderWidth: 1,
-      borderColor: colors.border,
+      borderColor: colors.hairline,
       marginBottom: 16,
-      ...shadow.card,
+
     },
     heroFlameRow: {
       flexDirection: "row",
@@ -334,7 +335,7 @@ const makeStyles = (colors: ThemeColors) =>
     heroNumber: {
       fontSize: 64,
       fontWeight: "800",
-      color: colors.textMain,
+      color: colors.textPrimary,
       lineHeight: 72,
       letterSpacing: -1.5,
     },
@@ -354,7 +355,7 @@ const makeStyles = (colors: ThemeColors) =>
       width: "100%",
       height: 6,
       borderRadius: 3,
-      backgroundColor: colors.border,
+      backgroundColor: colors.hairline,
       overflow: "hidden",
     },
     milestoneText: {
@@ -375,14 +376,14 @@ const makeStyles = (colors: ThemeColors) =>
       padding: 16,
       borderRadius: radius.lg,
       borderWidth: 1,
-      borderColor: colors.border,
+      borderColor: colors.hairline,
       gap: 6,
-      ...shadow.card,
+
     },
     statValue: {
       fontSize: 22,
       fontWeight: "700",
-      color: colors.textMain,
+      color: colors.textPrimary,
     },
     statUnit: {
       fontSize: 13,
@@ -399,7 +400,7 @@ const makeStyles = (colors: ThemeColors) =>
     sectionTitle: {
       fontSize: 16,
       fontWeight: "700",
-      color: colors.textMain,
+      color: colors.textPrimary,
       marginBottom: 12,
     },
 
@@ -424,11 +425,11 @@ const makeStyles = (colors: ThemeColors) =>
       marginHorizontal: 2,
       borderRadius: 6,
     },
-    cellEmpty: { backgroundColor: colors.border },
+    cellEmpty: { backgroundColor: colors.hairline },
     cellFuture: { backgroundColor: "transparent" },
     cellToday: {
       borderWidth: 2,
-      borderColor: colors.primary,
+      borderColor: colors.inverse,
     },
 
     infoRow: {
@@ -439,7 +440,7 @@ const makeStyles = (colors: ThemeColors) =>
     },
     infoText: {
       fontSize: 14,
-      color: colors.textMain,
+      color: colors.textPrimary,
       flex: 1,
     },
     reminderChips: {
@@ -450,7 +451,7 @@ const makeStyles = (colors: ThemeColors) =>
       marginLeft: 24,
     },
     reminderChip: {
-      backgroundColor: colors.reminderBg,
+      backgroundColor: colors.track,
       paddingHorizontal: 12,
       paddingVertical: 6,
       borderRadius: radius.pill,
@@ -458,6 +459,6 @@ const makeStyles = (colors: ThemeColors) =>
     reminderChipText: {
       fontSize: 13,
       fontWeight: "700",
-      color: colors.reminderFg,
+      color: colors.textPrimary,
     },
   });

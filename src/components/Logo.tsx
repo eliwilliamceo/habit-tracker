@@ -21,10 +21,10 @@ export const Logo = ({ size = 96 }: Props) => {
         width: size,
         height: size,
         borderRadius: radius,
-        backgroundColor: colors.primary,
+        backgroundColor: colors.inverse,
         justifyContent: "center",
         alignItems: "center",
-        shadowColor: colors.primary,
+        shadowColor: colors.inverse,
         shadowOffset: { width: 0, height: 8 },
         shadowOpacity: 0.35,
         shadowRadius: 16,
@@ -33,8 +33,8 @@ export const Logo = ({ size = 96 }: Props) => {
     >
       <Flame
         size={iconSize}
-        color={colors.accent}
-        fill={colors.accent}
+        color={colors.streak}
+        fill={colors.streak}
         strokeWidth={1.5}
       />
     </View>

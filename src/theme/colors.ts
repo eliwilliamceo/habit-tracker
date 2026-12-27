@@ -1,63 +1,52 @@
+// Colores semánticos del rediseño "Papel × Noche" (design/tokens.reference.ts).
+// Las pantallas NUNCA usan un hex suelto: siempre un nombre de aquí.
 export type ThemeColors = {
-  primary: string;
-  background: string;
-  surface: string;
-  surfaceAlt: string;
-  textMain: string;
-  textSecondary: string;
-  accent: string;
-  error: string;
-  border: string;
-  warning: string;
-
-  streakBg: string;
-  streakFg: string;
-  reminderBg: string;
-  reminderFg: string;
-
-  cardPressedBg: string;
+  bg: string; // fondo de pantalla
+  surface: string; // tarjetas, tiles pendientes, barra de pestañas, inputs
+  hairline: string; // bordes de 1px y separadores (decorativo)
+  track: string; // pista de anillo/barras, celda vacía del calendario
+  textPrimary: string; // texto principal, iconos, borde del check pendiente
+  textSecondary: string; // texto secundario, labels, pestaña inactiva
+  inverse: string; // relleno "hecho", botón primario, FAB
+  onInverse: string; // texto/icono sobre `inverse`
+  onInverseSecondary: string; // texto secundario sobre `inverse`
+  streak: string; // números y llama de racha sobre bg/surface
+  streakOnInverse: string; // números de racha sobre `inverse`
+  skipped: string; // borde discontinuo de "saltado" (UI, ≥3:1)
+  danger: string; // texto de acciones destructivas ("Eliminar")
+  scrim: string; // fondo detrás de hojas inferiores y modales
 };
 
-// Esquema "Blue + Orange" estilo fintech/mobility (ref: app "Ride the city").
-//   AZUL ELÉCTRICO (primary) → dominante: botones, FAB, chips, recordatorios, UI.
-//   NARANJA CORAL (accent)   → pop puntual: logro/progreso = completado + racha.
-// Fondos blancos y aireados; rojo = destructivo/error; ámbar = warnings.
 export const lightColors: ThemeColors = {
-  primary: "#2D5BFF", // electric royal blue
-  background: "#F8FAFC", // slate-50, casi blanco
-  surface: "#FFFFFF",
-  surfaceAlt: "#EDF2FF", // azul muy claro (aire)
-  textMain: "#1B2436", // navy-slate
-  textSecondary: "#64748B", // slate-500
-  accent: "#FF6B3D", // coral orange (pop)
-  error: "#EF4444", // red-500
-  border: "#E7ECF3", // borde frío y suave
-  warning: "#F59E0B", // amber-500
-
-  streakBg: "#FFEAD9", // coral muy claro
-  streakFg: "#F2622E", // coral intenso
-  reminderBg: "#EDF2FF", // azul muy claro
-  reminderFg: "#2D5BFF", // electric blue
-
-  cardPressedBg: "#F1F5F9", // slate-100
+  bg: "#F4F1EA",
+  surface: "#FBFAF6",
+  hairline: "#DDD7CA",
+  track: "#E6E1D6",
+  textPrimary: "#1A1814",
+  textSecondary: "#5E594F",
+  inverse: "#1A1814",
+  onInverse: "#F4F1EA",
+  onInverseSecondary: "#CFC8BA",
+  streak: "#B8321A",
+  streakOnInverse: "#E8664A",
+  skipped: "#8C8576",
+  danger: "#A8251A",
+  scrim: "rgba(26, 24, 20, 0.45)",
 };
 
 export const darkColors: ThemeColors = {
-  primary: "#3D67FF", // electric blue (legible con texto blanco en oscuro)
-  background: "#0B1220", // deep navy
-  surface: "#161F33",
-  surfaceAlt: "#1E2A44",
-  textMain: "#F1F5F9",
-  textSecondary: "#94A3B8",
-  accent: "#FF7A4D", // coral, un punto más claro para fondo oscuro
-  error: "#F87171", // red-400
-  border: "#2A3654",
-  warning: "#FBBF24", // amber-400
-
-  streakBg: "rgba(255, 107, 61, 0.18)", // coral overlay
-  streakFg: "#FFB088", // coral claro
-  reminderBg: "rgba(61, 103, 255, 0.2)", // blue overlay
-  reminderFg: "#9DB4FF", // blue claro
-
-  cardPressedBg: "#1E2A44",
+  bg: "#16140F",
+  surface: "#211E18",
+  hairline: "#34302A",
+  track: "#2C2821",
+  textPrimary: "#EFEADF",
+  textSecondary: "#A39C8E",
+  inverse: "#EFEADF",
+  onInverse: "#16140F",
+  onInverseSecondary: "#4A453C",
+  streak: "#E8664A",
+  streakOnInverse: "#B8321A",
+  skipped: "#6E685C",
+  danger: "#F07A6A",
+  scrim: "rgba(0, 0, 0, 0.6)",
 };

@@ -64,7 +64,7 @@ export const SplashOverlay = ({ onFinish }: Props) => {
       style={[
         StyleSheet.absoluteFillObject,
         styles.container,
-        { backgroundColor: colors.background },
+        { backgroundColor: colors.bg },
         overlayStyle,
       ]}
     >
@@ -72,7 +72,7 @@ export const SplashOverlay = ({ onFinish }: Props) => {
         <Logo size={120} />
       </Animated.View>
       <Animated.View style={[styles.textBlock, textStyle]}>
-        <Text style={[styles.title, { color: colors.textMain }]}>
+        <Text style={[styles.title, { color: colors.textPrimary }]}>
           {t("splash.title")}
         </Text>
         <Text style={[styles.tagline, { color: colors.textSecondary }]}>

@@ -11,8 +11,8 @@ import { Flame } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { useThemeColors } from "../theme/useTheme";
 import { ThemeColors } from "../theme/colors";
-import { radius, glow } from "../theme/tokens";
-import { mixHex } from "../theme/habitColors";
+import { radius } from "../theme/tokens";
+
 
 type Props = {
   visible: boolean;
@@ -63,8 +63,8 @@ export const MilestoneCelebration = ({
     >
       <Animated.View style={[styles.scrim, scrimStyle]}>
         <Animated.View style={[styles.card, cardStyle]}>
-          <View style={[styles.badge, { backgroundColor: color, ...glow(color) }]}>
-            <Flame size={46} color="white" fill="white" strokeWidth={1.5} />
+          <View style={[styles.badge, { backgroundColor: color }]}>
+            <Flame size={46} color={colors.onInverse} fill={colors.onInverse} strokeWidth={1.5} />
           </View>
 
           <Text style={[styles.number, { color }]}>{streak}</Text>
@@ -75,7 +75,7 @@ export const MilestoneCelebration = ({
           </Text>
 
           <Pressable
-            style={[styles.button, { backgroundColor: color, ...glow(color) }]}
+            style={[styles.button, { backgroundColor: color }]}
             onPress={onClose}
           >
             <Text style={styles.buttonText}>{t("milestone.cta")}</Text>
@@ -104,7 +104,7 @@ const makeStyles = (colors: ThemeColors) =>
       paddingHorizontal: 28,
       alignItems: "center",
       borderWidth: 1,
-      borderColor: colors.border,
+      borderColor: colors.hairline,
     },
     badge: {
       width: 88,
@@ -123,7 +123,7 @@ const makeStyles = (colors: ThemeColors) =>
     title: {
       fontSize: 22,
       fontWeight: "800",
-      color: colors.textMain,
+      color: colors.textPrimary,
       letterSpacing: -0.4,
       textAlign: "center",
       marginTop: 2,
@@ -139,7 +139,7 @@ const makeStyles = (colors: ThemeColors) =>
     habit: {
       fontSize: 13,
       fontWeight: "700",
-      color: mixHex(colors.textSecondary, colors.textMain, 0.3),
+      color: colors.textSecondary,
       marginTop: 14,
       textTransform: "uppercase",
       letterSpacing: 0.5,
@@ -151,7 +151,7 @@ const makeStyles = (colors: ThemeColors) =>
       borderRadius: radius.pill,
     },
     buttonText: {
-      color: "white",
+      color: colors.onInverse,
       fontSize: 16,
       fontWeight: "700",
     },

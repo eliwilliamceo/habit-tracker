@@ -12,3 +12,6 @@ export const useThemeColors = (): ThemeColors => {
 export const useIsDark = (): boolean => {
   return useColorScheme() === "dark";
 };
+
+export const useScheme = (): "light" | "dark" =>
+  useColorScheme() === "dark" ? "dark" : "light";

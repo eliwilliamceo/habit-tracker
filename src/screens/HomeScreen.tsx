@@ -24,15 +24,15 @@ import ReanimatedSwipeable, {
 import * as Haptics from 'expo-haptics';
 import { useTranslation } from 'react-i18next';
 import { useHabitStore, Habit, CheckStatus } from '../store/useHabitStore';
-import { ThemeColors } from '../theme/colors';
+import { ThemeColors, lightColors } from '../theme/colors';
 import { useThemeColors, useIsDark } from '../theme/useTheme';
 import { Plus, Flame, Check, Bell, Link2, Target, Trash2, X, CalendarDays } from 'lucide-react-native';
 import { calculateStreak } from '../utils/streakCalculator';
 import { calculateWeeklyStreak, doneThisWeek } from '../utils/frequency';
 import { habitService } from '../services/habitService';
 import { HomeScreenProps } from '../navigation/types';
-import { radius, shadow, glow } from '../theme/tokens';
-import { resolveHabitColor, mixHex } from '../theme/habitColors';
+import { radius } from '../theme/tokens';
+import { resolveHabitColor } from '../theme/habitColors';
 import { MilestoneCelebration } from '../components/MilestoneCelebration';
 import { isMilestone } from '../utils/milestones';
 import { localDateStr } from '../utils/date';
@@ -67,11 +67,11 @@ const HabitCard = ({ item, streak, weekDone, setTodayStatus, removeHabit, onMile
   }));
 
   const isDark = useIsDark();
-  const habitColor = resolveHabitColor(item.color);
+  const habitColor = resolveHabitColor(item.color, isDark ? 'dark' : 'light');
   // Tiñe la card con el color del hábito mezclándolo con la superficie,
   // así el texto conserva contraste en claro y oscuro.
-  const cardBg = mixHex(colors.surface, habitColor, isDark ? 0.22 : 0.14);
-  const cardBorder = mixHex(colors.border, habitColor, isDark ? 0.55 : 0.6);
+  const cardBg = colors.surface;
+  const cardBorder = colors.hairline;
   const todayStatus = item.todayStatus;
   const isDone = todayStatus === 'done';
   const isSkipped = todayStatus === 'skipped';
@@ -194,12 +194,12 @@ const HabitCard = ({ item, streak, weekDone, setTodayStatus, removeHabit, onMile
           )}
           <View style={styles.detailsRow}>
             <View style={styles.streakBadge}>
-              <Flame size={14} color={colors.streakFg} />
+              <Flame size={14} color={colors.streak} />
               <Text style={styles.streakText}>{streak}</Text>
             </View>
             {item.reminders && item.reminders.length > 0 && (
               <View style={styles.reminderBadge}>
-                <Bell size={12} color={colors.reminderFg} />
+                <Bell size={12} color={colors.textPrimary} />
                 <Text style={styles.reminderText}>
                   {item.reminders.length === 1
                     ? `${String(item.reminders[0].hour).padStart(2, '0')}:${String(item.reminders[0].minute).padStart(2, '0')}`
@@ -209,7 +209,7 @@ const HabitCard = ({ item, streak, weekDone, setTodayStatus, removeHabit, onMile
             )}
             {isWeekly && (
               <View style={styles.weekBadge}>
-                <CalendarDays size={12} color={colors.reminderFg} />
+                <CalendarDays size={12} color={colors.textPrimary} />
                 <Text style={styles.weekText}>
                   {t('home.weekProgress', {
                     done: weekDone,
@@ -228,7 +228,7 @@ const HabitCard = ({ item, streak, weekDone, setTodayStatus, removeHabit, onMile
             activeOpacity={0.7}
           >
             <X
-              color={isSkipped ? 'white' : colors.textSecondary}
+              color={isSkipped ? colors.onInverse : colors.textSecondary}
               size={20}
               strokeWidth={3}
             />
@@ -237,13 +237,13 @@ const HabitCard = ({ item, streak, weekDone, setTodayStatus, removeHabit, onMile
             <TouchableOpacity
               style={[
                 styles.stateBtn,
-                isDone && { backgroundColor: habitColor, ...glow(habitColor) },
+                isDone && { backgroundColor: habitColor },
               ]}
               onPress={handleDone}
               activeOpacity={0.7}
             >
               <Check
-                color={isDone ? 'white' : colors.textSecondary}
+                color={isDone ? colors.onInverse : colors.textSecondary}
                 size={20}
                 strokeWidth={3}
               />
@@ -277,7 +277,7 @@ const SwipeDeleteAction = ({
         onPress={onPress}
         activeOpacity={0.85}
       >
-        <Trash2 size={22} color="white" />
+        <Trash2 size={22} color={lightColors.onInverse} />
         <Text style={styles.swipeActionText}>{label}</Text>
       </TouchableOpacity>
     </Animated.View>
@@ -398,7 +398,7 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
           <Text style={styles.dateLabel}>{dateInfo.dateLabel}</Text>
           {habits.length > 0 && (
             <View style={styles.progressBadge}>
-              <Check size={12} color={colors.reminderFg} strokeWidth={3} />
+              <Check size={12} color={colors.textPrimary} strokeWidth={3} />
               <Text style={styles.progressText}>
                 {t('home.progress', {
                   completed: completedCount,
@@ -412,7 +412,7 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
           style={styles.addButton}
           onPress={() => navigation.navigate('CreateHabit')}
         >
-          <Plus color="white" size={24} />
+          <Plus color={colors.onInverse} size={24} />
         </TouchableOpacity>
       </View>
 
@@ -424,7 +424,7 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
         ListEmptyComponent={
           <View style={styles.emptyState}>
             <View style={styles.emptyIconWrap}>
-              <Target size={56} color={colors.primary} strokeWidth={1.5} />
+              <Target size={56} color={colors.inverse} strokeWidth={1.5} />
             </View>
             <Text style={styles.emptyTitle}>{t('home.empty.title')}</Text>
             <Text style={styles.emptySubtitle}>
@@ -435,7 +435,7 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
               onPress={() => navigation.navigate('CreateHabit')}
               activeOpacity={0.85}
             >
-              <Plus size={18} color="white" strokeWidth={3} />
+              <Plus size={18} color={colors.onInverse} strokeWidth={3} />
               <Text style={styles.emptyCtaText}>{t('home.empty.cta')}</Text>
             </TouchableOpacity>
           </View>
@@ -470,7 +470,7 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
 
 const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.background },
+    container: { flex: 1, backgroundColor: colors.bg },
     // El contenedor de ReanimatedSwipeable trae overflow:hidden y recorta la sombra
     swipeContainer: { overflow: 'visible' },
     header: {
@@ -485,7 +485,7 @@ const makeStyles = (colors: ThemeColors) =>
     greeting: {
       fontSize: 28,
       fontWeight: '800',
-      color: colors.textMain,
+      color: colors.textPrimary,
       letterSpacing: -0.5,
     },
     dateLabel: {
@@ -499,7 +499,7 @@ const makeStyles = (colors: ThemeColors) =>
       alignItems: 'center',
       alignSelf: 'flex-start',
       gap: 5,
-      backgroundColor: colors.reminderBg,
+      backgroundColor: colors.track,
       paddingHorizontal: 12,
       paddingVertical: 6,
       borderRadius: radius.pill,
@@ -508,17 +508,16 @@ const makeStyles = (colors: ThemeColors) =>
     progressText: {
       fontSize: 12,
       fontWeight: '700',
-      color: colors.reminderFg,
+      color: colors.textPrimary,
     },
     addButton: {
-      backgroundColor: colors.primary,
+      backgroundColor: colors.inverse,
       width: 48,
       height: 48,
       borderRadius: radius.lg,
       justifyContent: 'center',
       alignItems: 'center',
       marginTop: 2,
-      ...glow(colors.primary),
     },
     listContent: { paddingHorizontal: 22, paddingTop: 4, paddingBottom: 110 },
     habitCard: {
@@ -530,8 +529,8 @@ const makeStyles = (colors: ThemeColors) =>
       alignItems: 'center',
       marginBottom: 14,
       borderWidth: 1,
-      borderColor: colors.border,
-      ...shadow.card,
+      borderColor: colors.hairline,
+
     },
     habitCardPressed: {
       transform: [{ scale: 0.98 }],
@@ -543,7 +542,7 @@ const makeStyles = (colors: ThemeColors) =>
     },
     swipeAction: {
       flex: 1,
-      backgroundColor: colors.error,
+      backgroundColor: colors.danger,
       borderTopRightRadius: radius.xl,
       borderBottomRightRadius: radius.xl,
       justifyContent: 'center',
@@ -551,7 +550,7 @@ const makeStyles = (colors: ThemeColors) =>
       gap: 4,
     },
     swipeActionText: {
-      color: 'white',
+      color: colors.onInverse,
       fontSize: 12,
       fontWeight: '700',
     },
@@ -564,7 +563,7 @@ const makeStyles = (colors: ThemeColors) =>
       borderRadius: 3,
     },
     habitInfo: { flex: 1, marginRight: 14 },
-    habitName: { fontSize: 18, fontWeight: '600', color: colors.textMain, letterSpacing: -0.2 },
+    habitName: { fontSize: 18, fontWeight: '600', color: colors.textPrimary, letterSpacing: -0.2 },
     anchorRow: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -588,39 +587,39 @@ const makeStyles = (colors: ThemeColors) =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: 3,
-      backgroundColor: colors.streakBg,
+      backgroundColor: colors.track,
       paddingHorizontal: 8,
       paddingVertical: 4,
       borderRadius: radius.sm,
     },
-    streakText: { fontSize: 12, fontWeight: 'bold', color: colors.streakFg },
+    streakText: { fontSize: 12, fontWeight: 'bold', color: colors.streak },
     reminderBadge: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 4,
-      backgroundColor: colors.reminderBg,
+      backgroundColor: colors.track,
       paddingHorizontal: 8,
       paddingVertical: 4,
       borderRadius: radius.sm,
     },
-    reminderText: { fontSize: 12, fontWeight: '600', color: colors.reminderFg },
+    reminderText: { fontSize: 12, fontWeight: '600', color: colors.textPrimary },
     weekBadge: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 4,
-      backgroundColor: colors.reminderBg,
+      backgroundColor: colors.track,
       paddingHorizontal: 8,
       paddingVertical: 4,
       borderRadius: radius.sm,
     },
-    weekText: { fontSize: 12, fontWeight: '700', color: colors.reminderFg },
+    weekText: { fontSize: 12, fontWeight: '700', color: colors.textPrimary },
     stateButtons: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 8,
     },
     stateBtn: {
-      backgroundColor: colors.border,
+      backgroundColor: colors.hairline,
       width: 42,
       height: 42,
       borderRadius: radius.md,
@@ -628,7 +627,7 @@ const makeStyles = (colors: ThemeColors) =>
       alignItems: 'center',
     },
     stateBtnSkipped: {
-      backgroundColor: colors.error,
+      backgroundColor: colors.danger,
     },
     emptyState: {
       alignItems: 'center',
@@ -639,7 +638,7 @@ const makeStyles = (colors: ThemeColors) =>
       width: 104,
       height: 104,
       borderRadius: 52,
-      backgroundColor: colors.surfaceAlt,
+      backgroundColor: colors.track,
       justifyContent: 'center',
       alignItems: 'center',
       marginBottom: 24,
@@ -647,7 +646,7 @@ const makeStyles = (colors: ThemeColors) =>
     emptyTitle: {
       fontSize: 24,
       fontWeight: '800',
-      color: colors.textMain,
+      color: colors.textPrimary,
       marginBottom: 10,
       textAlign: 'center',
       letterSpacing: -0.4,
@@ -664,14 +663,13 @@ const makeStyles = (colors: ThemeColors) =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: 8,
-      backgroundColor: colors.primary,
+      backgroundColor: colors.inverse,
       paddingVertical: 16,
       paddingHorizontal: 28,
       borderRadius: radius.pill,
-      ...glow(colors.primary),
     },
     emptyCtaText: {
-      color: 'white',
+      color: colors.onInverse,
       fontSize: 16,
       fontWeight: '700',
     },

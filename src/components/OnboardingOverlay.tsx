@@ -17,9 +17,9 @@ import Animated, {
 } from "react-native-reanimated";
 import { useTranslation } from "react-i18next";
 import { ChevronRight, Link2, Flame, Target } from "lucide-react-native";
-import { ThemeColors } from "../theme/colors";
+import { ThemeColors, lightColors } from "../theme/colors";
 import { useThemeColors } from "../theme/useTheme";
-import { radius, glow } from "../theme/tokens";
+import { radius } from "../theme/tokens";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const FADE_OUT_MS = 320;
@@ -123,7 +123,7 @@ export const OnboardingOverlay = ({ onFinish }: Props) => {
           <Text style={styles.nextText}>
             {t(isLast ? "onboarding.start" : "onboarding.next")}
           </Text>
-          <ChevronRight size={20} color="white" strokeWidth={3} />
+          <ChevronRight size={20} color={colors.onInverse} strokeWidth={3} />
         </TouchableOpacity>
       </View>
     </Animated.View>
@@ -150,7 +150,7 @@ const SlideCard = ({
 
           {/* Icono en badge frosteado */}
           <View style={styles.iconBadge}>
-            <Icon size={38} color="white" strokeWidth={2} />
+            <Icon size={38} color={lightColors.onInverse} strokeWidth={2} />
           </View>
 
           {/* Texto al pie de la tarjeta (estilo referencia) */}
@@ -171,7 +171,7 @@ const SlideCard = ({
 const makeStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     container: {
-      backgroundColor: colors.background,
+      backgroundColor: colors.bg,
       paddingTop: 60,
       paddingBottom: 40,
     },
@@ -195,12 +195,11 @@ const makeStyles = (colors: ThemeColors) =>
     heroShadow: {
       flex: 1,
       borderRadius: 36,
-      ...glow(colors.primary),
     },
     heroCard: {
       flex: 1,
       borderRadius: 36,
-      backgroundColor: colors.primary,
+      backgroundColor: colors.inverse,
       padding: 32,
       justifyContent: "space-between",
       overflow: "hidden",
@@ -212,7 +211,7 @@ const makeStyles = (colors: ThemeColors) =>
       width: 224,
       height: 224,
       borderRadius: 112,
-      backgroundColor: colors.accent,
+      backgroundColor: colors.streak,
     },
     circleSmall: {
       position: "absolute",
@@ -234,7 +233,7 @@ const makeStyles = (colors: ThemeColors) =>
     heroTitle: {
       fontSize: 30,
       fontWeight: "800",
-      color: "white",
+      color: colors.onInverse,
       letterSpacing: -0.6,
       lineHeight: 36,
       marginBottom: 12,
@@ -258,24 +257,23 @@ const makeStyles = (colors: ThemeColors) =>
       width: 8,
       height: 8,
       borderRadius: 4,
-      backgroundColor: colors.border,
+      backgroundColor: colors.hairline,
     },
     dotActive: {
       width: 24,
-      backgroundColor: colors.primary,
+      backgroundColor: colors.inverse,
     },
     nextBtn: {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
       gap: 8,
-      backgroundColor: colors.primary,
+      backgroundColor: colors.inverse,
       paddingVertical: 18,
       borderRadius: radius.pill,
-      ...glow(colors.primary),
     },
     nextText: {
-      color: "white",
+      color: colors.onInverse,
       fontSize: 17,
       fontWeight: "700",
     },
